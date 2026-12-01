@@ -112,8 +112,15 @@ export function openMap(element, options = {}) {
   if (options.onPoint) {
     map.attributionControl.addAttribution('<a href="https://routing.openstreetmap.de/about.html" target="_blank" rel="noopener">Маршруты: FOSSGIS</a> | <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">Исправить карту</a>');
   }
+  function fitPoints(points) {
+    const opening = options.workoutVisibleHeight?.();
+    const top = options.workoutVisibleHeight ? 76 : 28;
+    const bottom = Number.isFinite(opening) ? Math.max(28, map.getSize().y - opening + 30) : 28;
+    map.fitBounds(L.latLngBounds(points), {paddingTopLeft: options.preview ? [15, 13] : [32, top],
+      paddingBottomRight: options.preview ? [15, 13] : [32, bottom], maxZoom: 17, animate: false});
+  }
   if (options.points?.length > 1) {
-    map.fitBounds(L.latLngBounds(options.points), {padding: options.preview ? [15, 13] : [32, 28], maxZoom: 17, animate: false});
+    fitPoints(options.points);
   } else map.setView(options.center || options.points?.[0] || defaultCenter, options.zoom || 14);
   const tiles = routeTiles();
   let loaded = false;
@@ -143,10 +150,10 @@ export function openMap(element, options = {}) {
   function draw(points, {fit = false, markers = points} = {}) {
     layers.clearLayers();
     if (points.length > 1) {
-      const line = L.polyline(points, {weight: 8, color: color('--map-halo'), interactive: false}).addTo(layers);
+      L.polyline(points, {weight: 8, color: color('--map-halo'), interactive: false}).addTo(layers);
       if (options.samples?.length > 2) drawSpeedLine(layers, points, options.samples, options.averagePace);
       else L.polyline(points, {weight: options.preview ? 3 : 4, color: color('--accent'), interactive: false}).addTo(layers);
-      if (fit) map.fitBounds(line.getBounds(), {padding: [32, 28], maxZoom: 17, animate: false});
+      if (fit) fitPoints(points);
     } else if (fit && points.length) map.setView(points[0], 16);
     if (!markers.length) return;
     if (options.onPoint) {
@@ -158,12 +165,13 @@ export function openMap(element, options = {}) {
   }
 
   if (options.points) draw(options.points);
+  if (options.workoutVisibleHeight) map.on('resize', () => fitPoints(options.points));
   return {
     draw,
     move: (point, zoom = 16) => map.setView(point, zoom, {animate: false}),
     center: () => [map.getCenter().lat, map.getCenter().lng],
     zoom: () => map.getZoom(),
-    fit: () => draw(options.points, {fit: true}),
+    fit: () => { if (options.points?.length > 1) fitPoints(options.points); },
     remove: () => { clearTimeout(wait); map.remove(); },
   };
 }

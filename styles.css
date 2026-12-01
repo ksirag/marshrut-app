@@ -60,6 +60,7 @@ a svg:not(.leaflet-zoom-animated, .route-thumbnail), button svg, .page-head svg,
 .top.subpage { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; }
 .top-title { text-align: center; font-size: 15px; }
 .top-right { display: flex; justify-content: flex-end; }
+.header-actions { display: flex; align-items: center; }
 .brand { color: var(--text); display: inline-flex; align-items: center; gap: 9px; font-size: 17px; font-weight: 710; min-height: 44px; }
 .brand svg { width: 29px; height: 29px; padding: 4px; border-radius: 8px; color: var(--accent); background: var(--accent-dim); stroke-width: 1.8; }
 .icon-button { background: var(--panel-deep); color: var(--muted); border: 1px solid var(--line-soft); border-radius: 10px; width: 44px; min-height: 44px; flex: 0 0 44px; display: inline-grid; place-items: center; padding: 0; }
@@ -151,7 +152,7 @@ main[tabindex]:focus-visible { outline: none; }
 .segments button:hover { color: var(--text); }
 .segments button[aria-pressed="true"] { background: var(--accent-dim); color: var(--accent); font-weight: 660; }
 .segments svg { width: 17px; height: 17px; }
-.workout-map-wrap, .compose-map, .gps-panel { overflow: clip; position: relative; }
+.compose-map, .gps-panel { overflow: clip; position: relative; }
 .map { width: 100%; z-index: 0; font-family: var(--font); }
 .map .route-thumbnail { width: 100%; height: 100%; }
 .map .leaflet-tile { filter: grayscale(.75) invert(.94) sepia(.28) hue-rotate(172deg) saturate(1.6) brightness(1.02) contrast(.9); }
@@ -164,19 +165,36 @@ main[tabindex]:focus-visible { outline: none; }
 .map:is(.tiles-loading, .tiles-unavailable)::after { position: absolute; top: 10px; left: 10px; background: var(--panel-deep); color: var(--muted); font-size: 11px; padding: 4px 8px; border-radius: 6px; z-index: 400; pointer-events: none; }
 .map.tiles-loading::after { content: 'Загружаем карту…'; }
 .map.tiles-unavailable::after { content: 'Подложка карты недоступна'; }
-.workout-report { --report-gap: 12px; }
-.workout-map-wrap { border: 1px solid var(--line-soft); border-radius: 15px 15px 9px 9px; }
-.workout-map-wrap > button { position: absolute; z-index: 450; left: 10px; bottom: 16px; border-radius: 50%; color: var(--text); }
-.activity-map { height: clamp(270px, 45vh, 430px); height: clamp(270px, 45svh, 430px); }
+.app:has(.tabs[hidden]) .workout-page { position: relative; padding: 0; height: calc(100vh - 56px - env(safe-area-inset-top)); height: calc(100dvh - 56px - env(safe-area-inset-top)); }
+.workout-report { --map-opening: clamp(230px, 42vh, 420px); position: absolute; inset: 0; overflow: clip; background: var(--map); }
+@supports (height: 1dvh) { .workout-report { --map-opening: clamp(230px, 42dvh, 420px); } }
+.workout-map-wrap, .activity-map, .workout-scroll { position: absolute; inset: 0; }
+.activity-map .leaflet-top { top: 72px; }
+.activity-map:is(.tiles-loading, .tiles-unavailable)::after { top: 72px; }
+.workout-report:has(.workout-scroll:not([hidden])) .activity-map .leaflet-bottom { top: calc(var(--map-opening) - 21px); bottom: auto; }
+.workout-map-tools { position: absolute; z-index: 3; inset: 10px 12px auto; display: flex; justify-content: space-between; align-items: center; gap: 8px; pointer-events: none; }
+.workout-profile, .report-toggle { min-height: 44px; pointer-events: auto; display: flex; align-items: center; background: var(--panel-deep); color: var(--text); border: 1px solid var(--line); border-radius: 13px; }
+.workout-profile { min-width: 0; max-width: 72%; padding: 4px 10px 4px 5px; gap: 8px; font-size: 13px; }
+.workout-profile strong { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.profile-avatar { display: grid; place-items: center; flex: 0 0 32px; width: 32px; height: 32px; border-radius: 10px; background: var(--accent-dim); color: var(--accent); font-size: 12px; font-weight: 680; }
+.profile-avatar svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; }
+.report-toggle { padding-inline: 12px; font-size: 13px; font-weight: 650; }
+.report-toggle:hover, .workout-profile:hover { background: var(--surface); }
+.workout-scroll { z-index: 2; overflow-y: auto; overscroll-behavior-y: contain; pointer-events: none; padding: var(--map-opening) 10px max(16px, env(safe-area-inset-bottom)); scrollbar-width: thin; }
+.workout-sheet { pointer-events: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; }
+.workout-sheet > section + section, .workout-sheet > div:not(:empty) { border-top: 1px solid var(--line); }
+.workout-sheet .detail-chart { margin-bottom: 0; border-radius: 0; border-inline: 0; border-bottom: 0; }
+.workout-sheet > .detail-chart { border-top: 1px solid var(--line); }
+.workout-sheet > div > .detail-chart { border-top: 0; }
 .gps-map { height: clamp(245px, 44vh, 385px); }
 .draft-map { height: clamp(260px, 44vh, 385px); cursor: crosshair; }
 .map-tools { position: absolute; top: 98px; right: 10px; z-index: 420; }
 .map-tools .icon-button { width: 38px; height: 42px; min-height: 42px; border-color: var(--line); color: var(--accent); }
-.detail-summary { margin-top: var(--report-gap); padding: 14px 15px 16px; }
+.detail-summary { padding: 15px 16px 19px; }
 .activity-meta { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px 8px; color: var(--muted); font-size: 12px; }
 .activity-meta > span:first-child { display: flex; align-items: center; gap: 5px; }
 .activity-meta svg { width: 15px; height: 15px; color: var(--accent); }
-.main-distance { font-size: 57px; font-weight: 680; line-height: 1.12; letter-spacing: -.058em; margin: 5px 0 10px; font-variant-numeric: tabular-nums; }
+.main-distance { font-size: 61px; font-weight: 680; line-height: 1.12; letter-spacing: -.04em; margin: 5px 0 10px; font-variant-numeric: tabular-nums; }
 .main-distance small { font-size: 20px; letter-spacing: 0; }
 .speed-key { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 10px; margin-bottom: 13px; }
 .speed-key i { flex: 1; height: 4px; border-radius: 6px; background: linear-gradient(90deg, var(--speed-0), var(--speed-2), var(--speed-4)); }
@@ -206,6 +224,9 @@ main[tabindex]:focus-visible { outline: none; }
 .chart-source { color: var(--quiet); font-size: 10px; margin-top: 9px; }
 
 .gps-performance, .compose-fields, .settings { padding: 13px 12px; }
+.profile-form { padding: 16px; }
+.profile-identity { display: flex; align-items: center; gap: 10px; overflow-wrap: anywhere; margin-bottom: 14px; }
+.profile-fields { display: grid; gap: 10px; }
 .gps-performance .detail-metrics { border: 0; padding-top: 0; margin-bottom: 11px; }
 .primary, .secondary { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; font-weight: 680; border: 1px solid var(--transparent); border-radius: 9px; padding: 6px 12px; }
 .primary { width: 100%; background: var(--accent); color: var(--button-ink); }
