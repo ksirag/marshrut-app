@@ -34,10 +34,10 @@ function escapeText(value) {
   return value.replace(/[&<>"']/g, character => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'})[character]);
 }
 
-function profileLabel() {
+function profileLabel(subtitle = '') {
   const names = [journal.profile.firstName, journal.profile.lastName].filter(Boolean);
   const initials = names.map(name => Array.from(name)[0]).join('').toLocaleUpperCase('ru');
-  return `<span class="profile-avatar" aria-hidden="true">${initials ? escapeText(initials) : icon('person')}</span><strong>${escapeText(names.join(' ') || 'Добавить имя')}</strong>`;
+  return `<span class="profile-avatar" aria-hidden="true">${initials ? escapeText(initials) : icon('person')}</span><span class="profile-name"><strong>${escapeText(names.join(' ') || 'Добавить имя')}</strong>${subtitle ? `<time>${subtitle}</time>` : ''}</span>`;
 }
 
 let journal = load();
@@ -170,13 +170,13 @@ function workoutChart(title, summary, points, meters, id, source = '') {
   const step = Math.max(1, Math.ceil((Math.max(...values) - Math.min(...values)) / 3));
   const lower = Math.floor(Math.min(...values));
   const upper = lower + 3 * (step + 1);
-  const series = points.map(point => [Math.min(310, 310 * point.meters / meters).toFixed(2), (112 - (point.value - lower) * 104 / (upper - lower)).toFixed(2)]);
+  const series = points.map(point => [Math.min(310, 310 * point.meters / meters).toFixed(2), (117 - (point.value - lower) * 114 / (upper - lower)).toFixed(2)]);
   const line = series.map(point => point.join(',')).join(' ');
   const divisions = meters >= 800 ? 4 : 2;
   return `<section class="panel detail-chart">${heading(title, `<span class="muted">${summary}</span>`)}
     <div class="graph"><div class="graph-scale" aria-hidden="true">${[3,2,1,0].map(index => `<span>${number(lower + index * (step + 1))}</span>`).join('')}</div>
-    <svg viewBox="0 0 310 120" preserveAspectRatio="none" role="img" aria-label="${title} по дистанции"><defs><linearGradient id="${id}" x2="0" y2="1"><stop offset="0" class="graph-stop"/><stop offset="1" class="graph-stop graph-stop-end"/></linearGradient></defs><polygon points="${series[0][0]},120 ${line} ${series.at(-1)[0]},120" fill="url(#${id})"/><polyline points="${line}" class="graph-line"/></svg></div>
-    <div class="graph-labels"><span>0 км</span>${Array.from({length: divisions}, (_, index) => `<span>${number(meters * (index + 1) / (1000 * divisions), meters < 1000 ? 2 : 1)}</span>`).join('')}</div>${source}
+    <svg viewBox="0 0 310 120" preserveAspectRatio="none" role="img" aria-label="${title} по дистанции"><defs><linearGradient id="${id}" x2="0" y2="1"><stop offset="0" class="graph-stop"/><stop offset="1" class="graph-stop graph-stop-end"/></linearGradient></defs><path class="graph-grid" d="M0 3H310 M0 41H310 M0 79H310 M0 117H310"/><polygon points="${series[0][0]},117 ${line} ${series.at(-1)[0]},117" fill="url(#${id})"/><polyline points="${line}" class="graph-line"/></svg></div>
+    <div class="graph-labels"><span>0</span>${Array.from({length: divisions}, (_, index) => `<span>${number(meters * (index + 1) / (1000 * divisions), meters < 2000 ? 2 : 1)}${index === divisions - 1 ? ' км' : ''}</span>`).join('')}</div>${source}
   </section>`;
 }
 
@@ -210,22 +210,40 @@ async function showElevation(activity, target) {
     const climb = profile.reduce((sum, point, index) => index ? sum + Math.max(0, point.value - profile[index - 1].value) : 0, 0);
     target.innerHTML = workoutChart('Высота', `Набор ≈ ${number(climb)} м`, profile, activity.meters, 'elevation-fill', source);
     document.querySelector('#workout-climb').textContent = `${number(climb)} м`;
+    let meters = 0;
+    let previous = profile[0].value;
+    for (const [index, cell] of [...document.querySelectorAll('.split-elevation')].entries()) {
+      meters += activity.splits[index].meters;
+      const end = profile.findIndex(point => point.meters >= meters);
+      const from = profile[Math.max(0, end - 1)];
+      const to = profile[end];
+      const value = end > 0 ? from.value + (to.value - from.value) * (meters - from.meters) / (to.meters - from.meters) : profile.at(-1).value;
+      const delta = Math.round(value - previous) || 0;
+      cell.textContent = `${delta > 0 ? '+' : ''}${number(delta)} м`;
+      previous = value;
+    }
   }
+}
+
+function reportPace(seconds) {
+  const value = pace(seconds);
+  return value.includes(':') ? `${value.replace(':', '′')}″` : value;
 }
 
 function activityScreen(activity) {
   const splitPaces = activity.splits.map(split => split.seconds * 1000 / split.meters);
-  const slowest = Math.max(...splitPaces, 1);
+  const fastest = Math.min(...splitPaces);
+  const started = new Date(activity.startedAt);
   return `<div class="workout-report"><div class="workout-map-wrap"><div id="map" class="map activity-map" aria-label="Карта тренировки"></div></div>
-  <div class="workout-map-tools"><a class="workout-profile" href="#profile">${profileLabel()}</a>
+  <div class="workout-map-tools"><a class="workout-profile" href="#profile">${profileLabel(dateFormat.format(started))}</a>
     <button class="report-toggle" type="button" data-action="toggle-workout" aria-expanded="true" aria-controls="workout-scroll">Карта</button></div>
   <div class="workout-scroll" id="workout-scroll" tabindex="0" role="region" aria-label="Показатели тренировки"><div class="workout-sheet">
-  <section class="detail-summary"><div class="activity-meta"><span>${icon(activity.kind)}${kindName[activity.kind]}</span><time>${dateText(activity.startedAt)}</time></div>
-    <div class="main-distance">${number(activity.meters / 1000, 2)} <small>км</small></div>
+  <section class="detail-summary"><div class="activity-meta"><span>${icon(activity.kind)}${kindName[activity.kind]}</span></div>
+    <div class="distance-row"><div class="main-distance">${number(activity.meters / 1000, 2)} <small>км</small></div><time>Старт ${timeFormat.format(started)}</time></div>
     ${activity.samples.length > 2 ? '<div class="speed-key"><span>Медленнее</span><i aria-hidden="true"></i><span>Быстрее</span></div>' : ''}
-    <div class="metrics detail-metrics">${metric('Средний темп', pace(activity.averagePace), '/км')}${metric('Длительность', duration(activity.seconds).replace(/^00:/, ''))}${metric('Калории ≈', number(activity.calories), 'ккал')}${metric('Шаги ≈', number(activity.steps))}${metric('Набор высоты ≈', '<span id="workout-climb">—</span>')}${metric('Скорость', number(activity.meters / activity.seconds * 3.6, 1), 'км/ч')}</div>
+    <div class="metrics detail-metrics">${metric('Средний темп', reportPace(activity.averagePace), '/км')}${metric('Длительность', duration(activity.seconds).replace(/^00:/, ''))}${metric('Калории ≈', number(activity.calories), 'ккал')}${metric('Шаги ≈', number(activity.steps))}${metric('Набор высоты ≈', '<span id="workout-climb">—</span>')}${metric('Скорость', number(activity.meters / activity.seconds * 3.6, 1), 'км/ч')}</div>
   </section>
-  <section class="splits">${heading('Отрезки', '<span class="muted">Темп / км</span>')}<div class="split-list">${activity.splits.map((split, index) => `<div class="split"><span>${split.meters >= 999.9 ? `${index + 1} км` : `${number(split.meters / 1000, 2)} км`}</span><div class="split-track"><i style="--bar:${Math.max(8, splitPaces[index] / slowest * 100)}%"></i></div><strong>${pace(splitPaces[index])}</strong></div>`).join('')}</div></section>
+  <section class="splits">${heading('Отрезки')}<div class="split-list"><div class="split split-head"><span>Км</span><span>Темп / км</span><span>Перепад ≈</span></div>${activity.splits.map((split, index) => `<div class="split"><span>${split.meters >= 999.9 ? index + 1 : number(index + split.meters / 1000, 2)}</span><div class="split-track${splitPaces[index] === fastest ? ' fastest' : ''}"><i style="--bar:${Math.max(12, fastest / splitPaces[index] * 100)}%"></i><strong>${reportPace(splitPaces[index])}</strong></div><span class="split-elevation">—</span></div>`).join('')}</div></section>
   ${cadenceChart(activity)}<div id="workout-elevation"></div></div></div></div>`;
 }
 

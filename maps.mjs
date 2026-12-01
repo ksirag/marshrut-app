@@ -83,6 +83,25 @@ function drawSpeedLine(layer, points, samples, averagePace) {
   }
 }
 
+function showKilometers(layer, points, total) {
+  const step = Math.max(1, Math.ceil(total / 40000));
+  let next = step * 1000;
+  let meters = 0;
+  for (let index = 1; index < points.length && next < total - 45; index++) {
+    const start = points[index - 1];
+    const end = points[index];
+    const length = distance(start, end);
+    while (length > 0 && meters + length >= next && next < total - 45) {
+      const fraction = (next - meters) / length;
+      const point = start.map((value, axis) => value + (end[axis] - value) * fraction);
+      const icon = L.divIcon({className: 'workout-km-marker', html: String(next / 1000), iconSize: [24,22], iconAnchor: [12,22]});
+      L.marker(point, {icon, interactive: false, keyboard: false}).addTo(layer);
+      next += step * 1000;
+    }
+    meters += length;
+  }
+}
+
 export function routeThumbnail(points, width = 640, height = 192) {
   if (points.length < 2) return '';
   const latitude = points[0][0] * Math.PI / 180;
@@ -114,7 +133,7 @@ export function openMap(element, options = {}) {
   }
   function fitPoints(points) {
     const opening = options.workoutVisibleHeight?.();
-    const top = options.workoutVisibleHeight ? 76 : 28;
+    const top = options.workoutVisibleHeight ? 88 : 28;
     const bottom = Number.isFinite(opening) ? Math.max(28, map.getSize().y - opening + 30) : 28;
     map.fitBounds(L.latLngBounds(points), {paddingTopLeft: options.preview ? [15, 13] : [32, top],
       paddingBottomRight: options.preview ? [15, 13] : [32, bottom], maxZoom: 17, animate: false});
@@ -153,6 +172,7 @@ export function openMap(element, options = {}) {
       L.polyline(points, {weight: 8, color: color('--map-halo'), interactive: false}).addTo(layers);
       if (options.samples?.length > 2) drawSpeedLine(layers, points, options.samples, options.averagePace);
       else L.polyline(points, {weight: options.preview ? 3 : 4, color: color('--accent'), interactive: false}).addTo(layers);
+      if (options.workoutVisibleHeight && options.samples?.length) showKilometers(layers, points, options.samples.at(-1).meters);
       if (fit) fitPoints(points);
     } else if (fit && points.length) map.setView(points[0], 16);
     if (!markers.length) return;
