@@ -181,7 +181,10 @@ export function openMap(element, options = {}) {
     }
     const marker = {radius: 5, weight: 2, color: color('--white'), fillOpacity: 1, interactive: false};
     L.circleMarker(markers[0], {...marker, fillColor: color('--success')}).addTo(layers);
-    if (markers.length > 1) L.circleMarker(markers.at(-1), {...marker, fillColor: color('--accent')}).addTo(layers);
+    if (markers.length > 1 && options.workoutVisibleHeight) {
+      const finish = L.divIcon({className: 'workout-finish', iconSize: [16,16], iconAnchor: [8,8]});
+      L.marker(markers.at(-1), {icon: finish, interactive: false, keyboard: false}).addTo(layers);
+    } else if (markers.length > 1) L.circleMarker(markers.at(-1), {...marker, fillColor: color('--accent')}).addTo(layers);
   }
 
   if (options.points) draw(options.points);

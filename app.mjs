@@ -136,6 +136,16 @@ function activityCard(activity, compact = false) {
   </a><div class="preview-attribution">${mapAttribution}</div></article>`;
 }
 
+function weekTrend(data) {
+  const max = Math.max(1, ...data.map(day => day.steps));
+  const points = data.map((day, i) => [8 + 49 * i, 47 - 39 * day.steps / max]);
+  return `<div class="week-trend"><svg viewBox="0 0 310 54" role="img" aria-label="Шаги за неделю">
+    <path d="M8 47H302 M8 27H302" class="graph-grid"/>
+    <polyline points="${points.map(p => p.join(',')).join(' ')}" class="graph-line"/>
+    ${points.map(([x,y], i) => `<circle cx="${x}" cy="${y}" r="3"><title>${dayFormat.format(data[i].date)} · ${number(data[i].steps)} шагов</title></circle>`).join('')}</svg>
+    <div>${data.map(day => `<span>${weekday.format(day.date)}</span>`).join('')}</div></div>`;
+}
+
 function todayScreen() {
   const totals = sumActivities(journal.activities.filter(a => todayKey(a.startedAt) === todayKey()));
   const progress = Math.min(100, Math.round(totals.steps / journal.goal * 100));
@@ -143,7 +153,7 @@ function todayScreen() {
   return `<div class="page-head"><h1>Сегодня</h1><span>${icon('calendar')}${dayFormat.format(new Date())}</span></div>
   <section class="panel daily"><div class="metrics daily-metrics">${metric('Калории ≈', number(totals.calories), 'ккал')}${metric('В движении', duration(totals.seconds).replace(/^00:/, ''))}${metric('Дистанция', number(totals.meters / 1000, 2), 'км')}</div>
   <div class="step-ring" aria-label="${progress}% дневной цели"><svg viewBox="0 0 220 220" aria-hidden="true"><circle class="ring-ticks" cx="110" cy="110" r="100"/><circle class="ring-track" cx="110" cy="110" r="88" pathLength="100"/>${progress ? `<circle class="ring-progress" cx="110" cy="110" r="88" pathLength="100" style="--progress:${progress}"/>` : ''}</svg><div class="ring-text"><span>Шаги ≈</span><strong>${number(totals.steps)}</strong><span>Цель ${number(journal.goal)}</span></div></div></section>
-  <section class="panel week">${heading('Последние 7 дней', '<a class="text-link" href="#stats">Статистика</a>')}${bars(days(7))}</section>
+  <section class="panel week">${heading('Последние 7 дней', '<a class="text-link" href="#stats">Статистика</a>')}${weekTrend(days(7))}</section>
   ${activity ? `<section class="activity-section">${heading('Последняя тренировка', '<a class="text-link" href="#journal">Журнал</a>')}${activityCard(activity, true)}</section>` : ''}`;
 }
 
@@ -205,6 +215,10 @@ async function showElevation(activity, target) {
     finally { clearTimeout(timeout); }
   }
   if (!target.isConnected) return;
+  if (!profile) {
+    target.innerHTML = '<section class="panel detail-chart"><h2>Высота</h2><p class="helper">Данные рельефа недоступны.</p><button class="text-link retry-height" data-action="retry-height">Повторить</button></section>';
+    return;
+  }
   const source = '<p class="chart-source">Рельеф по карте · <a href="https://open-meteo.com/en/docs/elevation-api" target="_blank" rel="noopener">Open-Meteo / Copernicus DEM</a></p>';
   if (profile) {
     const climb = profile.reduce((sum, point, index) => index ? sum + Math.max(0, point.value - profile[index - 1].value) : 0, 0);
@@ -235,16 +249,33 @@ function activityScreen(activity) {
   const fastest = Math.min(...splitPaces);
   const started = new Date(activity.startedAt);
   return `<div class="workout-report"><div class="workout-map-wrap"><div id="map" class="map activity-map" aria-label="Карта тренировки"></div></div>
-  <div class="workout-map-tools"><a class="workout-profile" href="#profile">${profileLabel(dateFormat.format(started))}</a>
+  <button class="fit-workout icon-button" data-action="fit-workout" aria-label="Показать весь маршрут">${icon('locate')}</button><div class="workout-map-tools"><a class="workout-profile" href="#profile">${profileLabel(dateFormat.format(started))}</a>
     <button class="report-toggle" type="button" data-action="toggle-workout" aria-expanded="true" aria-controls="workout-scroll">Карта</button></div>
   <div class="workout-scroll" id="workout-scroll" tabindex="0" role="region" aria-label="Показатели тренировки"><div class="workout-sheet">
-  <section class="detail-summary"><div class="activity-meta"><span>${icon(activity.kind)}${kindName[activity.kind]}</span></div>
+  <section class="detail-summary"><div class="activity-meta"><span>${icon(activity.kind)}${kindName[activity.kind]}</span><span>${activity.source === 'manual' ? 'Ручной маршрут' : 'Запись GPS'}</span></div>
     <div class="distance-row"><div class="main-distance">${number(activity.meters / 1000, 2)} <small>км</small></div><time>Старт ${timeFormat.format(started)}</time></div>
     ${activity.samples.length > 2 ? '<div class="speed-key"><span>Медленнее</span><i aria-hidden="true"></i><span>Быстрее</span></div>' : ''}
     <div class="metrics detail-metrics">${metric('Средний темп', reportPace(activity.averagePace), '/км')}${metric('Длительность', duration(activity.seconds).replace(/^00:/, ''))}${metric('Калории ≈', number(activity.calories), 'ккал')}${metric('Шаги ≈', number(activity.steps))}${metric('Набор высоты ≈', '<span id="workout-climb">—</span>')}${metric('Скорость', number(activity.meters / activity.seconds * 3.6, 1), 'км/ч')}</div>
   </section>
   <section class="splits">${heading('Отрезки')}<div class="split-list"><div class="split split-head"><span>Км</span><span>Темп / км</span><span>Перепад ≈</span></div>${activity.splits.map((split, index) => `<div class="split"><span>${split.meters >= 999.9 ? index + 1 : number(index + split.meters / 1000, 2)}</span><div class="split-track${splitPaces[index] === fastest ? ' fastest' : ''}"><i style="--bar:${Math.max(12, fastest / splitPaces[index] * 100)}%"></i><strong>${reportPace(splitPaces[index])}</strong></div><span class="split-elevation">—</span></div>`).join('')}</div></section>
-  ${cadenceChart(activity)}<div id="workout-elevation"></div></div></div></div>`;
+  ${cadenceChart(activity)}<div id="workout-elevation"><p class="helper terrain-loading">Загружаем профиль высоты…</p></div><button type="button" class="route-export secondary" data-action="share-route">${icon('share')}Поделиться маршрутом <small>GPX</small></button></div></div></div>`;
+}
+
+async function shareRoute(activity) {
+  const track = activity.points.map(([lat, lon]) => `<trkpt lat="${Number(lat)}" lon="${Number(lon)}"/>`).join('');
+  const title = `${kindName[activity.kind]} · ${dateText(activity.startedAt)}`;
+  const file = new File([`<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="Маршрут" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${title}</name><trkseg>${track}</trkseg></trk></gpx>`], `marshrut-${todayKey(activity.startedAt)}.gpx`, {type: 'application/gpx+xml'});
+  if (navigator.canShare?.({files: [file]})) {
+    try { await navigator.share({title, files: [file]}); return; }
+    catch (error) { if (error.name === 'AbortError') return; }
+  }
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(file);
+  link.download = file.name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
 }
 
 function kinds(selected, action) {
@@ -252,7 +283,7 @@ function kinds(selected, action) {
 }
 
 function gpsScreen() {
-  return `<div class="page-head"><h1>Тренировка</h1></div>
+  return `<div class="page-head"><h1>Тренировка</h1>${recording ? '' : '<button type="button" class="secondary" data-action="open-manual">Задать маршрут</button>'}</div>
     ${recording ? '' : kinds(gpsKind, 'gps-kind')}
     <div class="panel gps-panel"><div class="map gps-map" id="map" aria-label="Карта GPS"></div><div class="map-tools">${control('locate', 'Моё местоположение', 'locate')}</div></div>
     <div class="panel gps-performance"><div class="metrics detail-metrics">${metric('Дистанция', `<span id="gps-distance">${number((recording?.meters || 0) / 1000, 2)}</span>`, 'км')}${metric('Время', `<span id="gps-time">${duration(recording ? elapsed() : 0)}</span>`)}${metric('Темп', `<span id="gps-pace">${recording?.meters > 0 ? pace(elapsed() * 1000 / recording.meters) : '—'}</span>`, '/км')}</div>
@@ -263,6 +294,7 @@ function gpsScreen() {
 function manualScreen() {
   return `<form id="manual-form"><section class="panel compose-map"><div id="map" class="map draft-map" aria-label="Карта для добавления точек"></div>
   <div class="map-tools">${control('locate', 'Моё местоположение', 'locate')}</div><div class="compose-tools"><div><strong id="draft-distance">—</strong><span id="point-count"></span></div>${control('undo', 'Убрать последнюю точку', 'undo')}${control('pin', 'Перейти к координатам', 'coords')}</div>
+  <div class="segments route-mode" aria-label="Соединение точек">${[['roads','По дорожкам'],['direct','По прямой']].map(([mode,label]) => `<button type="button" data-action="route-mode" data-mode="${mode}" aria-pressed="${draft.mode === mode}">${label}</button>`).join('')}</div>
   <div class="route-status" id="route-status" hidden><span id="route-message" role="status"></span><button type="button" class="secondary" data-action="retry-route" hidden>Повторить</button></div>
   <div class="coords" id="coords" hidden><label for="coordinate">Координаты центра карты</label><div><input id="coordinate" placeholder="56.8391, 60.6135" autocomplete="off"><button type="button" class="secondary" data-action="move">Перейти</button></div></div></section>
   <section class="panel compose-fields">${kinds(draft.kind, 'draft-kind')}<div class="field-grid"><label>Дата<input name="date" type="date" required></label><label>Время старта<input name="time" type="time" required></label><label>Примерный темп<input name="pace" type="text" required placeholder="10:30" autocomplete="off" aria-describedby="pace-hint"></label></div>
@@ -285,7 +317,7 @@ function profileScreen() {
 
 function newDraft() {
   const now = new Date();
-  return {points: [], route: null, routeState: 'idle', kind: gpsKind, date: todayKey(now), time: timeFormat.format(now), pace: gpsKind === 'walk' ? '10:30' : '6:00'};
+  return {mode: 'roads', points: [], route: null, routeState: 'idle', kind: gpsKind, date: todayKey(now), time: timeFormat.format(now), pace: gpsKind === 'walk' ? '10:30' : '6:00'};
 }
 
 function currentScreen() {
@@ -320,7 +352,7 @@ function render(keepPosition = false) {
     refreshDraft();
   } else if (screen === 'activity') {
     const activity = journal.activities.find(a => a.id === id);
-    header.innerHTML = back(activity ? kindName[activity.kind] : 'Тренировка', 'journal', activity ? control('more', 'Действия с тренировкой', 'activity-menu') : '');
+    header.innerHTML = back(activity ? kindName[activity.kind] : 'Тренировка', 'journal', activity ? control('share', 'Поделиться маршрутом', 'share-route') + control('more', 'Удалить тренировку', 'activity-menu') : '');
     header.classList.add('subpage');
     content.classList.toggle('workout-page', Boolean(activity));
     content.innerHTML = activity ? activityScreen(activity) : '<div class="empty panel"><strong>Тренировка не найдена</strong><a href="#journal">Открыть журнал</a></div>';
@@ -398,6 +430,13 @@ function planRoute() {
   document.querySelector('#manual-error').hidden = true;
   refreshDraft();
   if (points.length < 2) return;
+  if (draft.mode === 'direct') {
+    const meters = routeDistance(points);
+    draft.routeState = meters < 10 ? 'short' : 'ready';
+    if (meters >= 10) draft.route = {points, meters};
+    refreshDraft();
+    return;
+  }
 
   // Debounce point edits and leave at least a second between public routing requests.
   routeTimer = setTimeout(async () => {
@@ -625,6 +664,24 @@ document.addEventListener('click', event => {
   if (button.dataset.filter) { journalFilter = button.dataset.filter; render(true); return; }
   if (button.dataset.period) { statsPeriod = Number(button.dataset.period); render(true); return; }
   switch (button.dataset.action) {
+    case 'fit-workout': map?.fit(); break;
+    case 'open-manual': openDraft(); break;
+    case 'route-mode':
+      draft.mode = button.dataset.mode;
+      for (const option of document.querySelectorAll('[data-mode]')) option.setAttribute('aria-pressed', String(option === button));
+      planRoute();
+      break;
+    case 'retry-height':
+    case 'share-route': {
+      const activity = journal.activities.find(a => a.id === currentScreen().split('/')[1]);
+      if (!activity) break;
+      if (button.dataset.action === 'share-route') void shareRoute(activity);
+      else {
+        button.disabled = true;
+        void showElevation(activity, document.querySelector('#workout-elevation'));
+      }
+      break;
+    }
     case 'export-journal': exportJournal(); break;
     case 'import-journal': document.querySelector('#journal-file').click(); break;
     case 'locate': locate(); break;
