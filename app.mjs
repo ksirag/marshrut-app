@@ -137,7 +137,7 @@ function activityCard(activity, compact = false) {
     <div class="activity-head"><span class="profile-avatar"></span><div><strong>${escapeText(author || 'Моя тренировка')}</strong><span>${dateText(activity.startedAt)}</span></div><span class="chevron">${icon('arrow')}</span></div>
     <div class="feed-kind">${icon('shoe')} ${activityTitle(activity)}</div>
     <div class="feed-map"><div class="map preview-map" data-map-preview="${activity.id}" aria-label="Карта маршрута">${routeThumbnail(activity.points)}</div><div class="preview-attribution">${mapAttribution}</div></div>
-    <div class="metrics card-metrics">${metric('Расстояние', number(activity.meters / 1000, 2), 'км')}${metric('Длительность', duration(activity.seconds).replace(/^00:/,''))}${metric('Шаги ≈', number(activity.steps))}</div>
+    <div class="metrics card-metrics">${metric('Расстояние', number(activity.meters / 1000, 2), 'км')}${metric('Длительность', duration(activity.seconds).replace(/^00:/,''))}${metric('Шаги', number(activity.steps))}</div>
   <div class="feed-actions"><button data-like="${activity.id}" aria-label="Нравится" aria-pressed="${!!journal.extras.likes?.[activity.id]}">♥</button><a aria-label="Комментарии" href="#activity/${activity.id}/comments">▤ ${journal.extras.comments?.[activity.id]?.length || ''}</a></div></article>`;
 }
 
@@ -171,7 +171,7 @@ function todayScreen() {
     <div class="step-ring"><svg viewBox="0 0 220 220" aria-hidden="true"><circle class="ring-track" cx="110" cy="110" r="99" pathLength="100"/><circle class="ring-ticks" cx="110" cy="110" r="91" pathLength="100"/>${progress ? `<circle class="ring-progress" cx="110" cy="110" r="99" pathLength="100" style="--progress:${Math.min(100,progress)*.78}"/>` : ''}</svg>
     <div class="ring-text"><span>Сегодня ▦</span><strong>${totals.steps}</strong><a href="#settings">Целевое количество шагов: ${journal.goal}</a><small>${progress}% Завершено</small></div></div>
     <a class="home-week" href="#stats" aria-label="Статистика шагов за неделю">${weekTrend(days(7))}</a></section>
-    <section class="panel friends"><div class="friends-tabs">Друзья <a href="#groups">＋ Создать команду</a></div><a class="rank-line" href="#profile">1 <i class="profile-avatar"></i><strong>${escapeText(journal.profile.firstName || 'Я')}</strong><b>${number(totals.steps)}</b></a></section>
+    <section class="panel friends"><div class="friends-tabs">Друзья <a href="#groups">＋ Создать команду</a></div><a class="rank-line" href="#profile">1 <i class="profile-avatar"></i><strong>${escapeText(journal.profile.firstName || 'Я')}</strong><b>${number(totals.steps)}</b></a>${[2,3].map(n=>`<a class="invite-row" href="#groups">${n} <i>＋</i> Пригласите друзей</a>`).join('')}</section>
     <section class="panel menu-list"><h2>Сегодняшние активности</h2>${row('Активность','journal')}${row('Тренировки','gps')}</section><h2 class="group-title">Добавить данные о состоянии здоровья</h2><section class="health-grid">${row('Вес','weight')}${row('Кровяное давление','pressure')}${row('Активность','journal')}${row('Тренировки','gps')}</section>
     ${row('Рекомендуемые соревнования','contests')}<button class="floating-add" data-action="open-manual" aria-label="Задать маршрут">+</button>`;
 }
@@ -208,9 +208,9 @@ function statsScreen() {
   const label = date => monthly ? date.toLocaleDateString('ru', {month:'short'}) : dayFormat.format(date);
   return `  <div class="segments" aria-label="Период">${Object.entries(periods).map(([key,title]) => `<button data-period="${key}" aria-pressed="${statsPeriod === key}">${title}</button>`).join('')}</div>
   <section class="panel analysis"><div class="metrics two">${metric('В среднем',display(totals[statsField]/count))}${metric('Всего',display(totals[statsField]))}</div>
-    <div class="stat-plot"><div class="stat-scale"><span>${display(high)}</span><span>${display(high/2)}</span><span>0</span></div><div class="stat-columns" role="img" aria-label="${monthly ? 'По месяцам' : 'По дням'}, ${units}">${buckets.map(b => `<i style="height:${b.value/high*100}%" title="${label(b.date)} · ${display(b.value)} ${units}"></i>`).join('')}</div></div>
+    <div class="stat-plot"><div class="stat-scale">${[1,.75,.5,.25,0].map(f=>`<span>${display(high*f)}</span>`).join('')}</div><div class="stat-columns" role="img" aria-label="${monthly ? 'По месяцам' : 'По дням'}, ${units}">${buckets.map(b => `<i style="height:${b.value/high*100}%" title="${label(b.date)} · ${display(b.value)} ${units}"></i>`).join('')}</div></div>
     <div class="stat-axis"><span>${label(buckets[0].date)}</span><span>${label(buckets[Math.floor(buckets.length/2)].date)}</span><span>${label(buckets.at(-1).date)}</span></div>
-  </section><div class="stats-actions"><a href="#journal">Все данные</a><button data-action="print-stats">Отчет в формате PDF</button></div><div class="period-summary">${metric('В движении',duration(totals.seconds))}${metric('Калории ≈',number(totals.calories),'ккал')}</div>`;
+  </section><details class="trend-note"><summary>Узнайте, как меняется ${statsField === 'steps' ? 'количество шагов' : 'дистанция'} и что означает эта тенденция. <b>Изучить</b></summary><p>Среднее за день — сумма за выбранный период, делённая на число дней. Высота столбца показывает ${monthly ? 'итог месяца' : 'итог дня'}.</p></details><div class="stats-actions"><a href="#journal">Все данные</a><button data-action="print-stats">Отчет в формате PDF</button></div><div class="period-summary">${metric('В движении',duration(totals.seconds))}${metric('Калории ≈',number(totals.calories),'ккал')}</div>`;
 }
 
 function journalScreen() {
@@ -229,9 +229,12 @@ const categories = ['Глобальная конкуренция','Лига','П
 function contestScreen() {
   const items = challenges.filter(([,title]) => title.toLocaleLowerCase('ru').includes(contestSearch.toLocaleLowerCase('ru')));
   const joined = journal.extras.joined || {};
-  const cards = items.map(([id,title,sub]) => `<article class="challenge"><b class="medal">${new Date().getMonth()+1}</b><div><h2>${title}</h2><p>${sub}</p><button data-join="${id}" aria-pressed="${!!joined[id]}">${joined[id] ? 'Вы участвуете' : 'Присоединиться'}</button></div></article>`).join('');
+  const now = new Date();
+  const remaining = new Date(now.getFullYear(),now.getMonth()+1,0).getDate() - now.getDate();
+  const month = now.toLocaleDateString('ru',{month:'long'});
+  const cards = items.map(([id,title,sub]) => `<article class="challenge"><b class="medal" style="--sprite:${id==='steps'?9:8}">${now.getMonth()+1}</b><div><h2>${month}, ${title.toLowerCase()}</h2><p>${sub}</p><div class="challenge-count"><span>♙ ${Number(!!joined[id])}</span><span>Дней осталось: ${remaining}</span></div><button data-join="${id}" aria-pressed="${!!joined[id]}">${joined[id] ? 'Вы участвуете' : 'Присоединиться'}</button></div></article>`).join('');
   return choiceBar(['Соревнования','Группы','Задание','Поблизости'],contestTab,'contest')+
-    (contestTab === 'Соревнования' ? `<div class="category-grid">${categories.map((label,i)=>`<a href="#${i===1?'league':i===5?'groups':i===0||i===2?'challenge':'category/'+i}"><i style="--h:${[215,27,138,272,153,248,38,178][i]}">${['◎','ϟ','♟','✪','⌖','♟','▣','◴'][i]}</i>${label}</a>`).join('')}</div><a href="#challenge" class="quest"><img src="quest.png" alt="November Quest"></a><h2 class="group-title">РЕКОМЕНДУЕМЫЕ</h2>${cards || '<p class="empty">Соревнований не найдено</p>'}` :
+    (contestTab === 'Соревнования' ? `<div class="category-grid">${categories.map((label,i)=>`<a href="#${i===1?'league':i===5?'groups':i===0||i===2?'challenge':'category/'+i}"><i aria-hidden="true" style="--sprite:${i}"></i>${label}</a>`).join('')}</div><a href="#challenge" class="quest"><img src="quest.png" alt="November Quest"></a><h2 class="group-title">РЕКОМЕНДУЕМЫЕ</h2>${cards || '<p class="empty">Соревнований не найдено</p>'}` :
      contestTab === 'Группы' ? groupsScreen() : contestTab === 'Задание' ? joined.steps || joined.distance ? challenges.filter(([id])=>joined[id]).map(([,name])=>row(name,'challenge')).join('') : row('Выбрать соревнование','challenge') : `<p class="empty">${contestTab === 'Группы' ? 'Групп пока нет' : 'Поблизости пока нет соревнований'}</p>`);
 }
 
@@ -241,7 +244,7 @@ function groupsScreen() {
     <form class="settings" id="team-form"><label>Название команды<input name="name" maxlength="60" required></label><button class="secondary">Создать команду</button></form></section>`;
 }
 function leagueScreen() {
-  return '<section class="league-state"><img src="league.png" alt=""><h1>Эта лига закрыта</h1><p>Новые лиги открываются каждый понедельник утром.</p></section>';
+  return '<section class="league-state"><img src="league.png" alt=""><h1>Эта лига закрыта</h1><p>Новые лиги открываются каждый понедельник утром.</p><details class="league-help"><summary>Что такое Лиги Pacer?</summary><p>Раздел для недельного рейтинга участников по активности.</p></details></section>';
 }
 
 function moreScreen() {
@@ -262,11 +265,11 @@ function workoutChart(title, summary, points, meters, id, source = '') {
   const upper = lower + 3 * (step + 1);
   const series = points.map(point => [Math.min(310, 310 * point.meters / meters).toFixed(2), (117 - (point.value - lower) * 114 / (upper - lower)).toFixed(2)]);
   const line = series.map(point => point.join(',')).join(' ');
-  const divisions = meters >= 800 ? 4 : 2;
+  const divisions = meters >= 800 ? 7 : 3;
   return `<section class="panel detail-chart">${heading(title, `<span class="muted">${summary}</span>`)}
     <div class="graph"><div class="graph-scale" aria-hidden="true">${[3,2,1,0].map(index => `<span>${number(lower + index * (step + 1))}</span>`).join('')}</div>
     <svg viewBox="0 0 310 120" preserveAspectRatio="none" role="img" aria-label="${title} по дистанции"><defs><linearGradient id="${id}" x2="0" y2="1"><stop offset="0" class="graph-stop"/><stop offset="1" class="graph-stop graph-stop-end"/></linearGradient></defs><path class="graph-grid" d="M0 3H310 M0 41H310 M0 79H310 M0 117H310"/><polygon points="${series[0][0]},117 ${line} ${series.at(-1)[0]},117" fill="url(#${id})"/><polyline points="${line}" class="graph-line"/></svg></div>
-    <div class="graph-labels"><span>0</span>${Array.from({length: divisions}, (_, index) => `<span>${number(meters * (index + 1) / (1000 * divisions), meters < 2000 ? 2 : 1)}${index === divisions - 1 ? ' км' : ''}</span>`).join('')}</div>${source}
+    <div class="graph-labels"><span>0</span>${Array.from({length: divisions}, (_, index) => `<span>${number(meters * (index + 1) / (1000 * divisions), meters < 800 ? 2 : 1)}${index === divisions - 1 ? ' км' : ''}</span>`).join('')}</div>${source}
   </section>`;
 }
 
@@ -327,17 +330,18 @@ function reportPace(seconds) {
 function activityScreen(activity) {
   const splitPaces = activity.splits.map(split => split.seconds * 1000 / split.meters);
   const fastest = Math.min(...splitPaces);
+  const slowest = Math.max(...splitPaces);
   const started = new Date(activity.startedAt);
   return `<div class="workout-report"><div class="workout-map-wrap"><div id="map" class="map activity-map" aria-label="Карта тренировки"></div></div>
   <button class="fit-workout icon-button" data-action="fit-workout" aria-label="Показать весь маршрут">${icon('locate')}</button><div class="workout-map-tools"><a class="workout-profile" href="#profile">${profileLabel(dateFormat.format(started))}</a>
-    <button class="report-toggle" type="button" data-action="toggle-workout" aria-expanded="true" aria-controls="workout-scroll">Карта</button></div>
-  <div class="workout-scroll" id="workout-scroll" tabindex="0" role="region" aria-label="Показатели тренировки"><div class="map-window"><span>${mapAttribution}</span></div><div class="workout-sheet">
+    <button class="report-toggle" type="button" data-action="toggle-workout" aria-expanded="false" aria-controls="workout-scroll">Показатели</button></div>
+  <div class="workout-scroll" id="workout-scroll" tabindex="0" role="region" aria-label="Показатели тренировки"><div class="map-window"><button type="button" class="window-fit" data-action="fit-workout" aria-label="Вписать маршрут">${icon('locate')}</button><button type="button" class="window-map" aria-label="Карта" data-action="toggle-workout" aria-expanded="true" aria-controls="workout-scroll">${icon('layers')}</button><span>${mapAttribution}</span></div><div class="workout-sheet">
   <section class="detail-summary"><div class="activity-meta"><span>${icon('shoe')}${activityTitle(activity)}</span></div>
     <div class="distance-row"><div class="main-distance">${number(activity.meters / 1000, 2)} <small>км</small></div><time>${dateText(started)}</time></div>
     ${activity.samples.length > 2 ? '<div class="speed-key"><span>Медленнее</span><i aria-hidden="true"></i><span>Быстрее</span></div>' : ''}
-    <div class="metrics detail-metrics">${metric('Сред. темп', reportPace(activity.averagePace), '/км')}${metric('Длительность', duration(activity.seconds).replace(/^00:/, ''))}${metric('Калории ≈', number(activity.calories), 'ккал')}${metric('Шаги ≈', number(activity.steps))}${metric('Восхождение', '<span id="workout-climb">—</span>')}${metric('Ср. скорость', number(activity.meters / activity.seconds * 3.6, 1), 'км/ч')}</div>
+    <div class="metrics detail-metrics">${metric('Сред. темп', reportPace(activity.averagePace), '/км')}${metric('Длительность', duration(activity.seconds).replace(/^00:/, ''))}${metric('Калории', number(activity.calories))}${metric('Шаги', number(activity.steps))}${metric('Восхождение', '<span id="workout-climb">—</span>')}${metric('Ср. скорость', number(activity.meters / activity.seconds * 3.6, 1), 'км/ч')}</div>
   </section>
-  <section class="splits">${heading('Отрезки')}<div class="split-list"><div class="split split-head"><span>Км</span><span>Pace</span><span>Высота</span></div>${activity.splits.map((split, index) => `<div class="split"><span>${split.meters >= 999.9 ? index + 1 : number(index + split.meters / 1000, 2)}</span><div class="split-track${splitPaces[index] === fastest ? ' fastest' : ''}"><i style="--bar:${Math.max(12, fastest / splitPaces[index] * 100)}%"></i><strong>${reportPace(splitPaces[index])}</strong></div><span class="split-elevation">—</span></div>`).join('')}</div></section>
+  <section class="splits">${heading('Отрезки')}<div class="split-list"><div class="split split-head"><span>Км</span><span>Pace</span><span>Высота</span></div>${activity.splits.map((split, index) => `<div class="split"><span>${split.meters >= 999.9 ? index + 1 : `&lt;${index + 1}`}</span><div class="split-track${splitPaces[index] === fastest ? ' fastest' : ''}"><i style="--bar:${Math.max(12, splitPaces[index] / slowest * 100)}%"></i><strong>${reportPace(splitPaces[index])}</strong></div><span class="split-elevation">—</span></div>`).join('')}</div></section>
   ${cadenceChart(activity)}<div id="workout-elevation"><p class="helper terrain-loading">Загружаем профиль высоты…</p></div><button type="button" class="route-export secondary" data-action="share-route">${icon('share')}Отправить маршрут <small>Отправить ›</small></button>
   <section class="comment-list"><div class="comment-heading"><h2>Комментарии</h2><small>${activity.source === 'manual' ? 'Ручной маршрут' : 'Запись GPS'}</small></div>${(journal.extras.comments?.[activity.id] || []).map(text=>`<p>${escapeText(text)}</p>`).join('')}</section></div></div>
   <form class="comment-form" id="comment-form"><input name="text" maxlength="400" aria-label="Комментарий" required><button>Отправить</button></form></div>`;
@@ -794,8 +798,8 @@ document.addEventListener('click', event => {
     case 'toggle-workout': {
       const scroller = document.querySelector('#workout-scroll');
       scroller.hidden = !scroller.hidden;
-      button.textContent = scroller.hidden ? 'Показатели' : 'Карта';
-      button.setAttribute('aria-expanded', String(!scroller.hidden));
+      document.querySelectorAll('[data-action="toggle-workout"]').forEach(control => control.setAttribute('aria-expanded',String(!scroller.hidden)));
+      document.querySelector(scroller.hidden ? '.report-toggle' : '.window-map').focus({preventScroll:true});
       if (!scroller.hidden) scroller.scrollTop = 0;
       map?.fit();
       break;

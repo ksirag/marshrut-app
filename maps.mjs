@@ -1,7 +1,8 @@
+import {streetMap} from './street-map.mjs';
 import {distance} from './activity.mjs';
 
 export const defaultCenter = [56.8391, 60.6135];
-const mapAttribution = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · <a href="https://www.openstreetmap.de/germanstyle/" target="_blank" rel="noopener">OSM DE</a>';
+const mapAttribution = '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> · <a href="https://openmaptiles.org" target="_blank" rel="noopener">OpenMapTiles</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
 const tileSources = ['https://tile.openstreetmap.de/{z}/{x}/{y}.png', 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'];
 
 function routeTiles() {
@@ -60,7 +61,7 @@ function color(name) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
-function drawSpeedLine(layer, points, samples, averagePace) {
+function drawSpeedLine(layer, points, samples, averagePace, weight) {
   const groups = Array.from({length: 5}, () => []);
   let sample = 1;
   let meters = 0;
@@ -79,7 +80,7 @@ function drawSpeedLine(layer, points, samples, averagePace) {
     meters += length;
   }
   for (const [index, lines] of groups.entries()) {
-    if (lines.length) L.polyline(lines, {weight: 5, color: color(`--speed-${index}`), interactive: false}).addTo(layer);
+    if (lines.length) L.polyline(lines, {weight, opacity:1, color: color(`--speed-${index}`), interactive: false}).addTo(layer);
   }
 }
 
@@ -141,37 +142,46 @@ export function openMap(element, options = {}) {
   if (options.points?.length > 1) {
     fitPoints(options.points);
   } else map.setView(options.center || options.points?.[0] || defaultCenter, options.zoom || 14);
-  const tiles = routeTiles();
-  let loaded = false;
+  let tiles, disposed = false, usingFallback = false;
   element.classList.add('tiles-loading');
-  const wait = setTimeout(() => {
-    element.classList.remove('tiles-loading');
-    if (!loaded) element.classList.add('tiles-unavailable');
-  }, 10800);
-  tiles.on('tileload', () => {
-    loaded = true;
-    clearTimeout(wait);
-    element.classList.remove('tiles-loading', 'tiles-unavailable');
-  });
-  tiles.on('load', () => {
-    clearTimeout(wait);
-    element.classList.remove('tiles-loading');
-    if (!loaded) element.classList.add('tiles-unavailable');
-  });
+  function mount(provider) {
+    tiles = provider;
+    tiles.once('tileload', () => {
+      clearTimeout(wait);
+      element.classList.remove('tiles-loading','tiles-unavailable');
+    });
+    tiles.addTo(map);
+  }
+  function fallback() {
+    if (disposed || usingFallback) return;
+    usingFallback = true;
+    tiles?.remove();
+    const raster = routeTiles();
+    raster.on('load', () => {
+      element.classList.remove('tiles-loading');
+      element.classList.toggle('tiles-unavailable', !element.querySelector('.leaflet-tile img'));
+    });
+    mount(raster);
+  }
+  const wait = setTimeout(fallback, 9000);
+  streetMap(fallback).then(provider => {
+    if (!disposed && !usingFallback) mount(provider);
+  }).catch(fallback);
+  if (!options.preview) map.attributionControl.addAttribution(mapAttribution);
   if (options.controls !== false) L.control.zoom({position: 'topright', zoomInTitle: 'Приблизить', zoomOutTitle: 'Отдалить'}).addTo(map);
   if (options.onPoint) map.on('click', event => {
     const {lat, lng} = event.latlng.wrap();
     options.onPoint([lat, lng]);
   });
   const layers = L.layerGroup().addTo(map);
-  tiles.addTo(map);
 
   function draw(points, {fit = false, markers = points} = {}) {
     layers.clearLayers();
     if (points.length > 1) {
-      L.polyline(points, {weight: 8, color: color('--map-halo'), interactive: false}).addTo(layers);
-      if (options.samples?.length > 2) drawSpeedLine(layers, points, options.samples, options.averagePace);
-      else L.polyline(points, {weight: options.preview ? 3 : 4, color: color('--accent'), interactive: false}).addTo(layers);
+      const weight = options.preview ? 5 : 6.5;
+      L.polyline(points, {weight:weight + 1.8, opacity:0.35, color:'#1377b9', interactive:false}).addTo(layers);
+      if (options.samples?.length > 2) drawSpeedLine(layers, points, options.samples, options.averagePace, weight);
+      else L.polyline(points, {weight, opacity:1, color:'#208ff1', interactive: false}).addTo(layers);
       if (options.workoutVisibleHeight && options.samples?.length) showKilometers(layers, points, options.samples.at(-1).meters);
       if (fit) fitPoints(points);
     } else if (fit && points.length) map.setView(points[0], 16);
@@ -179,9 +189,9 @@ export function openMap(element, options = {}) {
     if (options.onPoint) {
       for (const point of markers.slice(1, -1)) L.circleMarker(point, {radius: 3, weight: 1, color: color('--white'), fillColor: color('--accent'), fillOpacity: 1, interactive: false}).addTo(layers);
     }
-    const marker = {radius: 5, weight: 2, color: color('--white'), fillOpacity: 1, interactive: false};
-    L.circleMarker(markers[0], {...marker, fillColor: color('--success')}).addTo(layers);
-    if (markers.length > 1 && options.workoutVisibleHeight) {
+    const marker = {radius: options.preview ? 5 : 7, weight: 3, color: color('--white'), fillOpacity: 1, interactive: false};
+    L.circleMarker(markers[0], {...marker, fillColor:'#10be77'}).addTo(layers);
+    if (markers.length > 1 && (options.workoutVisibleHeight || options.preview)) {
       const finish = L.divIcon({className: 'workout-finish', iconSize: [16,16], iconAnchor: [8,8]});
       L.marker(markers.at(-1), {icon: finish, interactive: false, keyboard: false}).addTo(layers);
     } else if (markers.length > 1) L.circleMarker(markers.at(-1), {...marker, fillColor: color('--accent')}).addTo(layers);
@@ -195,7 +205,7 @@ export function openMap(element, options = {}) {
     center: () => [map.getCenter().lat, map.getCenter().lng],
     zoom: () => map.getZoom(),
     fit: () => { if (options.points?.length > 1) fitPoints(options.points); },
-    remove: () => { clearTimeout(wait); map.remove(); },
+    remove: () => { disposed = true; clearTimeout(wait); map.remove(); },
   };
 }
 
@@ -204,10 +214,11 @@ export function observePreviews(root, activities) {
   const byId = new Map(activities.map(activity => [activity.id, activity]));
   const visibleMaps = new Map();
   function show(element) {
-    const points = byId.get(element.dataset.mapPreview)?.points;
+    const activity = byId.get(element.dataset.mapPreview);
+    const points = activity?.points;
     if (!points?.length || !globalThis.L) return;
     element.replaceChildren();
-    visibleMaps.set(element, openMap(element, {points, preview: true, controls: false}));
+    visibleMaps.set(element, openMap(element, {points, samples:activity.samples, averagePace:activity.averagePace, preview: true, controls: false}));
   }
   function hide(element) {
     if (!visibleMaps.has(element)) return;

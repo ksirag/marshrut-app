@@ -1,6 +1,6 @@
-const cacheName = 'marshrut-shell-v14';
+const cacheName = 'marshrut-shell-v15';
 const shell = [
-  './', './index.html', './styles.css', './app.mjs', './activity.mjs', './maps.mjs', './routing.mjs', './elevation.mjs',
+  './', './index.html', './styles.css', './app.mjs', './activity.mjs', './maps.mjs', './street-map.mjs', './vendor/vector-map.js', './vendor/metrics.css', './contest-art.png', './routing.mjs', './elevation.mjs',
   './quest.png', './league.png', './profile-icon.png', './tab-icons.png', './icons.svg', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png',
   './vendor/leaflet.js', './vendor/leaflet.css',
 ];

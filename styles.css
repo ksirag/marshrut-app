@@ -449,3 +449,48 @@ main { padding-top:7px; }
 .overview-chart { padding:14px; }
 .overview-chart .stat-columns { height:110px; margin-block:14px 6px; }
 .overview-chart .stat-axis { padding:0; justify-content:space-around; }
+:root { --numbers:"Route Condensed","Avenir Next Condensed","Arial Narrow",sans-serif; }
+.ring-text strong { font:400 clamp(63px,20vw,88px)/1.2 var(--numbers); letter-spacing:-.03em; margin:4px 0 8px; }
+.daily .step-ring { width:min(91%,304px); }
+.daily-metrics .metric strong,.analysis .metrics strong { font-weight:400; }
+.friends { padding-bottom:7px; }
+.invite-row { display:flex; align-items:center; gap:13px; min-height:47px; font-size:14px; color:var(--quiet); }
+.invite-row i { width:32px; height:32px; border:1px dashed var(--quiet); border-radius:50%; display:grid; place-items:center; font-style:normal; }
+.floating-add { bottom:calc(87px + env(safe-area-inset-bottom)); }
+.stat-columns { background:repeating-linear-gradient(to top,#3c464e 0 1px,transparent 1px 25%); }
+.stat-scale { color:#a0a9ae; }
+.trend-note { padding:9px 10px; background:var(--panel); border-radius:7px; color:#b9c1c6; font-size:12px; }
+.trend-note summary { display:flex; align-items:center; gap:12px; cursor:pointer; }
+.trend-note b { margin-left:auto; background:#307fbc; color:white; border-radius:15px; padding:4px 10px; }
+.trend-note p,.league-help p { margin-top:8px; }
+.league-state { position:relative; padding-bottom:4vh; }
+.league-help { position:absolute; bottom:0; color:var(--quiet); font-size:12px; }
+.league-help summary { list-style:none; text-decoration:underline; cursor:pointer; }
+.category-grid i,.medal { background:transparent url(contest-art.png) calc(var(--sprite)*100%/9) center/1000% 100% no-repeat; }
+.medal { flex:0 0 60px; width:60px; height:60px; border:0; border-radius:0; font:700 20px var(--numbers); color:white; }
+.challenge-count { display:flex; justify-content:space-between; color:var(--muted); font-size:12px; padding:4px 0 10px; }
+.challenge h2::first-letter { text-transform:uppercase; }
+.feed-actions :is(a,button) { font-size:14px; padding:7px; line-height:20px; }
+.map canvas.leaflet-tile { filter:none; background:none; }
+.map-window { position:relative; }
+.window-map { position:absolute; left:13px; bottom:25px; padding:0; width:39px; height:39px; display:grid; place-items:center; background:#424952ed; color:white; border:0; border-radius:50%; }
+.workout-report:has(.workout-scroll:not([hidden])) .report-toggle { display:none; }
+.workout-sheet { position:relative; background:linear-gradient(to bottom,transparent 0,var(--bg) 220px); }
+.workout-report .detail-metrics .metric strong { font:500 clamp(23px,6.65vw,31px)/1.18 var(--numbers); }
+.workout-report .main-distance { font:650 clamp(42px,12vw,60px)/1.1 var(--numbers); }
+.workout-report .main-distance small { font-size:.48em; color:white; }
+.workout-report .detail-metrics { row-gap:17px; }
+.workout-report .detail-summary { padding:16px 14px 20px; }
+.workout-report .detail-metrics .metric { padding-inline:0; }
+.workout-report .graph-line { stroke:#328dd0; stroke-width:1.35; }
+.graph-stop { stop-opacity:.19; }
+.graph-stop-end { stop-opacity:.012; }
+.graph-scale,.graph-labels,.split { font-size:12px; }
+.graph-grid { stroke:#576372; stroke-dasharray:1 2; }
+.split-track.fastest i { background:#338fd7; }
+.split-track.fastest strong { color:white; }
+.window-fit { position:absolute; left:13px; bottom:74px; padding:0; width:39px; height:39px; display:grid; place-items:center; background:#424952ed; color:white; border:0; border-radius:50%; }
+.workout-report .split-track { background:none; }
+.workout-report .split-track strong { font-weight:400; margin-left:3px; }
+.workout-km-marker { background:#151b20; border:0; border-radius:4px; color:white; }
+@media (max-height:460px) { .window-fit { display:none; } }
