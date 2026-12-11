@@ -52,7 +52,9 @@ let toastTimer;
 let wakeLock;
 let gpsKind = 'walk';
 let journalFilter = 'all';
-let statsPeriod = 7;
+let statsPeriod = '30';
+let statsField = 'steps';
+const periods = {'7':'7 дней', '30':'30 дней', half:'6 месяцев', year:'Год'};
 let placement;
 let lastView;
 let profileBack = 'today';
@@ -115,25 +117,26 @@ function sumActivities(activities) {
 
 function days(count) {
   const now = new Date();
-  return Array.from({length: count}, (_, index) => {
-    const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + index + 1 - count);
-    return {date, ...sumActivities(journal.activities.filter(a => todayKey(a.startedAt) === todayKey(date)))};
-  });
-}
-
-function bars(data, field = 'steps') {
-  const max = Math.max(1, ...data.map(day => day[field]));
-  return `<div class="bars ${data.length > 7 ? 'dense' : ''}" aria-label="${field === 'steps' ? 'Шаги' : 'Дистанция'} по дням">
-    ${data.map((day, index) => `<div class="bar-day ${index === data.length - 1 ? 'current' : ''}" title="${dayFormat.format(day.date)} — ${field === 'steps' ? number(day.steps) + ' шагов' : number(day.meters / 1000, 2) + ' км'}"><div class="bar-track"><i style="--bar:${day[field] / max * 100}%"></i></div><span>${data.length <= 7 ? weekday.format(day.date) : (index % 7 === 0 || index === data.length - 1 ? day.date.getDate() : '&nbsp;')}</span></div>`).join('')}
-  </div>`;
+  const buckets = Array.from({length: count}, (_, i) => ({
+    date: new Date(now.getFullYear(), now.getMonth(), now.getDate() + i + 1 - count), ...sumActivities([])
+  }));
+  const byDate = new Map(buckets.map(day => [todayKey(day.date), day]));
+  for (const activity of journal.activities) {
+    const day = byDate.get(todayKey(activity.startedAt));
+    if (day) for (const field of ['steps','meters','seconds','calories']) day[field] += activity[field];
+  }
+  return buckets;
 }
 
 function activityCard(activity, compact = false) {
-  return `<article class="activity-card ${compact ? 'compact' : ''}"><a class="activity-link" href="#activity/${activity.id}">
-    <div class="activity-head"><span class="activity-icon">${icon(activity.kind)}</span><div><strong>${kindName[activity.kind]}</strong><span>${dateText(activity.startedAt)}</span></div><span class="chevron">${icon('arrow')}</span></div>
-    <div class="map preview-map" data-map-preview="${activity.id}" aria-label="Карта маршрута">${routeThumbnail(activity.points)}</div>
+  const author = [journal.profile.firstName, journal.profile.lastName].filter(Boolean).join(' ');
+  return `<article class="activity-card ${compact ? 'compact' : ''}">
+    <a class="activity-link" href="#activity/${activity.id}" aria-label="${kindName[activity.kind]}, ${dateText(activity.startedAt)}"></a>
+    <div class="activity-head"><span class="activity-icon">${icon(activity.kind)}</span><div><strong>${escapeText(author || 'Моя тренировка')}</strong><span>${dateText(activity.startedAt)}</span></div><span class="chevron">${icon('arrow')}</span></div>
+    <div class="feed-kind">${kindName[activity.kind]} <span>· ${activity.source === 'manual' ? 'Ручной маршрут' : 'GPS'}</span></div>
+    <div class="feed-map"><div class="map preview-map" data-map-preview="${activity.id}" aria-label="Карта маршрута">${routeThumbnail(activity.points)}</div><div class="preview-attribution">${mapAttribution}</div></div>
     <div class="metrics card-metrics">${metric('Дистанция', number(activity.meters / 1000, 2), 'км')}${metric('Время', duration(activity.seconds))}${metric('Шаги ≈', number(activity.steps))}</div>
-  </a><div class="preview-attribution">${mapAttribution}</div></article>`;
+  </article>`;
 }
 
 function weekTrend(data) {
@@ -148,22 +151,43 @@ function weekTrend(data) {
 
 function todayScreen() {
   const totals = sumActivities(journal.activities.filter(a => todayKey(a.startedAt) === todayKey()));
-  const progress = Math.min(100, Math.round(totals.steps / journal.goal * 100));
+  const progress = Math.round(totals.steps / journal.goal * 100);
   const activity = journal.activities[0];
   return `<div class="page-head"><h1>Сегодня</h1><span>${icon('calendar')}${dayFormat.format(new Date())}</span></div>
   <section class="panel daily"><div class="metrics daily-metrics">${metric('Калории ≈', number(totals.calories), 'ккал')}${metric('В движении', duration(totals.seconds).replace(/^00:/, ''))}${metric('Дистанция', number(totals.meters / 1000, 2), 'км')}</div>
-  <div class="step-ring" aria-label="${progress}% дневной цели"><svg viewBox="0 0 220 220" aria-hidden="true"><circle class="ring-ticks" cx="110" cy="110" r="100"/><circle class="ring-track" cx="110" cy="110" r="88" pathLength="100"/>${progress ? `<circle class="ring-progress" cx="110" cy="110" r="88" pathLength="100" style="--progress:${progress}"/>` : ''}</svg><div class="ring-text"><span>Шаги ≈</span><strong>${number(totals.steps)}</strong><span>Цель ${number(journal.goal)}</span></div></div></section>
-  <section class="panel week">${heading('Последние 7 дней', '<a class="text-link" href="#stats">Статистика</a>')}${weekTrend(days(7))}</section>
+  <div class="step-ring" aria-label="${progress}% дневной цели"><svg viewBox="0 0 220 220" aria-hidden="true"><circle class="ring-ticks" cx="110" cy="110" r="100"/><circle class="ring-track" cx="110" cy="110" r="88" pathLength="100"/>${progress ? `<circle class="ring-progress" cx="110" cy="110" r="88" pathLength="100" style="--progress:${Math.min(100, progress) * .78}"/>` : ''}</svg><div class="ring-text"><span>Шаги ≈</span><strong>${number(totals.steps)}</strong><span>из ${number(journal.goal)} шагов</span><b class="goal-percent">${progress}% цели</b></div></div>
+  <div class="home-week">${heading('Шаги за неделю', '<a class="text-link" href="#stats">Статистика →</a>')}${weekTrend(days(7))}</div></section>
+  <a class="home-action" href="#gps">${icon('gps')} Начать тренировку ${icon('arrow')}</a>
   ${activity ? `<section class="activity-section">${heading('Последняя тренировка', '<a class="text-link" href="#journal">Журнал</a>')}${activityCard(activity, true)}</section>` : ''}`;
 }
 
 function statsScreen() {
-  const data = days(statsPeriod);
+  const now = new Date();
+  const monthly = ['half','year'].includes(statsPeriod);
+  let count = Number(statsPeriod);
+  if (monthly) {
+    const first = new Date(now.getFullYear(), now.getMonth() - (statsPeriod === 'year' ? 11 : 5), 1);
+    count = 1 + (Date.UTC(now.getFullYear(),now.getMonth(),now.getDate()) - Date.UTC(first.getFullYear(),first.getMonth(),1)) / 86400000;
+  }
+  const data = days(count);
   const totals = sumActivities(data);
+  const units = statsField === 'steps' ? 'шагов' : 'км';
+  const display = value => statsField === 'steps' ? number(value) : number(value / 1000, 2);
+  const buckets = [];
+  for (const day of data) {
+    const previous = buckets.at(-1);
+    if (monthly && previous?.date.getMonth() === day.date.getMonth()) previous.value += day[statsField];
+    else buckets.push({date: day.date, value: day[statsField]});
+  }
+  const high = Math.max(1, ...buckets.map(b => b.value));
+  const label = date => monthly ? date.toLocaleDateString('ru', {month:'short'}) : dayFormat.format(date);
   return `<div class="page-head"><h1>Статистика</h1></div>
-  <div class="segments" aria-label="Период">${[7, 30].map(value => `<button type="button" data-period="${value}" aria-pressed="${statsPeriod === value}">${value} дней</button>`).join('')}</div>
-  <section class="panel analysis">${heading('Шаги ≈')}<div class="metrics two">${metric('Всего', number(totals.steps))}${metric('В среднем за день', number(totals.steps / statsPeriod))}</div>${bars(data)}</section>
-  <section class="panel analysis">${heading('Дистанция')}<div class="metrics two">${metric('Всего', number(totals.meters / 1000, 2), 'км')}${metric('В движении', duration(totals.seconds))}</div>${bars(data, 'meters')}</section>`;
+  <div class="metric-tabs" aria-label="Показатель">${[['steps','Шаги'],['meters','Дистанция']].map(([key,title]) => `<button data-stats-field="${key}" aria-pressed="${key === statsField}">${title}</button>`).join('')}</div>
+  <div class="segments" aria-label="Период">${Object.entries(periods).map(([key,title]) => `<button data-period="${key}" aria-pressed="${statsPeriod === key}">${title}</button>`).join('')}</div>
+  <section class="panel analysis"><div class="metrics two">${metric('В среднем за день',display(totals[statsField]/count),units)}${metric('Всего',display(totals[statsField]),units)}</div>
+    <div class="stat-plot"><div class="stat-scale"><span>${display(high)}</span><span>${display(high/2)}</span><span>0</span></div><div class="stat-columns" role="img" aria-label="${monthly ? 'По месяцам' : 'По дням'}, ${units}">${buckets.map(b => `<i style="height:${b.value/high*100}%" title="${label(b.date)} · ${display(b.value)} ${units}"></i>`).join('')}</div></div>
+    <div class="stat-axis"><span>${label(buckets[0].date)}</span><span>${label(buckets[Math.floor(buckets.length/2)].date)}</span><span>${label(buckets.at(-1).date)}</span></div>
+  </section><div class="period-summary">${metric('В движении',duration(totals.seconds))}${metric('Калории ≈',number(totals.calories),'ккал')}</div>`;
 }
 
 function journalScreen() {
@@ -251,7 +275,7 @@ function activityScreen(activity) {
   return `<div class="workout-report"><div class="workout-map-wrap"><div id="map" class="map activity-map" aria-label="Карта тренировки"></div></div>
   <button class="fit-workout icon-button" data-action="fit-workout" aria-label="Показать весь маршрут">${icon('locate')}</button><div class="workout-map-tools"><a class="workout-profile" href="#profile">${profileLabel(dateFormat.format(started))}</a>
     <button class="report-toggle" type="button" data-action="toggle-workout" aria-expanded="true" aria-controls="workout-scroll">Карта</button></div>
-  <div class="workout-scroll" id="workout-scroll" tabindex="0" role="region" aria-label="Показатели тренировки"><div class="workout-sheet">
+  <div class="workout-scroll" id="workout-scroll" tabindex="0" role="region" aria-label="Показатели тренировки"><div class="map-window"><span>${mapAttribution}</span></div><div class="workout-sheet">
   <section class="detail-summary"><div class="activity-meta"><span>${icon(activity.kind)}${kindName[activity.kind]}</span><span>${activity.source === 'manual' ? 'Ручной маршрут' : 'Запись GPS'}</span></div>
     <div class="distance-row"><div class="main-distance">${number(activity.meters / 1000, 2)} <small>км</small></div><time>Старт ${timeFormat.format(started)}</time></div>
     ${activity.samples.length > 2 ? '<div class="speed-key"><span>Медленнее</span><i aria-hidden="true"></i><span>Быстрее</span></div>' : ''}
@@ -359,7 +383,7 @@ function render(keepPosition = false) {
     if (activity) {
       const scroller = document.querySelector('#workout-scroll');
       map = openMap(document.querySelector('#map'), {points: activity.points, samples: activity.samples, averagePace: activity.averagePace,
-        workoutVisibleHeight: () => scroller.hidden ? null : parseFloat(getComputedStyle(scroller).paddingTop)});
+        workoutVisibleHeight: () => scroller.hidden ? null : scroller.offsetTop + scroller.querySelector('.map-window').offsetHeight});
       void showElevation(activity, document.querySelector('#workout-elevation'));
     }
   } else if (screen === 'gps') {
@@ -662,7 +686,8 @@ document.addEventListener('click', event => {
   const button = event.target.closest('button');
   if (!button) return;
   if (button.dataset.filter) { journalFilter = button.dataset.filter; render(true); return; }
-  if (button.dataset.period) { statsPeriod = Number(button.dataset.period); render(true); return; }
+  if (button.dataset.statsField) { statsField = button.dataset.statsField; render(true); return; }
+  if (button.dataset.period) { statsPeriod = button.dataset.period; render(true); return; }
   switch (button.dataset.action) {
     case 'fit-workout': map?.fit(); break;
     case 'open-manual': openDraft(); break;

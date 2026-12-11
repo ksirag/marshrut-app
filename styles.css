@@ -165,14 +165,17 @@ main[tabindex]:focus-visible { outline: none; }
 .map:is(.tiles-loading, .tiles-unavailable)::after { position: absolute; top: 10px; left: 10px; background: var(--panel-deep); color: var(--muted); font-size: 11px; padding: 4px 8px; border-radius: 6px; z-index: 400; pointer-events: none; }
 .map.tiles-loading::after { content: 'Загружаем карту…'; }
 .map.tiles-unavailable::after { content: 'Подложка карты недоступна'; }
-.app:has(.tabs[hidden]) .workout-page { position: relative; padding: 0; height: calc(100vh - 56px - env(safe-area-inset-top)); height: calc(100dvh - 56px - env(safe-area-inset-top)); }
-.workout-report { --map-opening: clamp(230px, 42vh, 420px); position: absolute; inset: 0; overflow: clip; background: var(--map); }
+html:has(.workout-page), body:has(.workout-page) { overflow: hidden; overscroll-behavior: none; }
+.app:has(.workout-page) { display: flex; flex-direction: column; height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
+.app:has(.workout-page) .top { flex: none; }
+.app:has(.tabs[hidden]) .workout-page { position: relative; flex: 1; min-height: 0; padding: 0; }
+.workout-report { display: grid; grid-template-rows: auto minmax(0, 1fr); --map-opening: clamp(230px, 42vh, 420px); position: absolute; inset: 0; overflow: clip; background: var(--map); }
 @supports (height: 1dvh) { .workout-report { --map-opening: clamp(230px, 42dvh, 420px); } }
 .workout-map-wrap, .activity-map, .workout-scroll { position: absolute; inset: 0; }
 .activity-map .leaflet-top { top: 76px; }
 .activity-map:is(.tiles-loading, .tiles-unavailable)::after { top: 76px; }
-.workout-report:has(.workout-scroll:not([hidden])) .activity-map .leaflet-bottom { top: calc(var(--map-opening) - 21px); bottom: auto; }
-.workout-map-tools { position: absolute; z-index: 3; inset: 0 0 auto; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 12px; background: var(--surface); border-bottom: 1px solid var(--line); }
+
+.workout-map-tools { grid-row: 1; position: relative; z-index: 3; inset: 0 0 auto; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 12px; background: var(--surface); border-bottom: 1px solid var(--line); }
 .workout-profile, .report-toggle { min-height: 44px; pointer-events: auto; display: flex; align-items: center; background: var(--panel-deep); color: var(--text); border: 1px solid var(--line); border-radius: 13px; }
 .workout-profile { min-width: 0; max-width: 76%; padding: 3px 8px 3px 0; gap: 9px; font-size: 14px; border: 0; background: var(--transparent); }
 .profile-name { min-width: 0; display: grid; gap: 2px; }
@@ -183,7 +186,11 @@ main[tabindex]:focus-visible { outline: none; }
 .report-toggle { padding-inline: 12px; font-size: 13px; font-weight: 650; }
 .report-toggle:hover, .workout-profile:hover { background: var(--surface); }
 .workout-km-marker { display: grid; place-items: center; background: var(--panel-deep); border: 1px solid var(--accent); color: var(--text); border-radius: 6px; font-weight: 680; }
-.workout-scroll { z-index: 2; overflow-y: auto; overscroll-behavior-y: contain; pointer-events: none; padding: var(--map-opening) 10px max(16px, env(safe-area-inset-bottom)); scrollbar-width: thin; }
+.workout-scroll { position: relative; grid-row: 2; z-index: 2; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; touch-action: pan-y; scrollbar-width: thin; }
+.map-window { height: max(115px, calc(var(--map-opening) - 59px)); display: flex; align-items: flex-end; justify-content: flex-end; }
+.map-window span { padding: 1px 5px; background: var(--panel-deep); font-size: 10px; }
+.map-window a { color: var(--muted); }
+.workout-report:has(.workout-scroll:not([hidden])) :is(.fit-workout,.leaflet-control-container) { visibility: hidden; }
 .workout-sheet { pointer-events: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; }
 .workout-sheet > section + section, .workout-sheet > div:not(:empty) { border-top: 1px solid var(--line); }
 .workout-sheet .detail-chart { margin-bottom: 0; border-radius: 0; border-inline: 0; border-bottom: 0; }
@@ -275,7 +282,7 @@ input::-webkit-date-and-time-value { min-height: 20px; text-align: start; }
 .week-trend svg { width: 100%; color: var(--accent); fill: currentColor; }
 .week-trend > div { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; }
 .week-trend circle:last-child { fill: var(--success); }
-.workout-sheet { display: grid; gap: 9px; background: transparent; border: 0; }
+.workout-sheet { display: grid; gap: 9px; padding: 0 10px max(12px, env(safe-area-inset-bottom)); border: 0; background: var(--bg); }
 .workout-sheet > section, .workout-sheet > div > .detail-chart { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
 .workout-sheet .detail-summary { background: linear-gradient(120deg, #203748, var(--panel) 65%); padding: 17px 16px; }
 .workout-sheet .detail-summary::before { content: ''; display: block; width: 34px; height: 3px; margin: -8px auto 10px; border-radius: 2px; background: var(--quiet); }
@@ -296,4 +303,30 @@ input::-webkit-date-and-time-value { min-height: 20px; text-align: start; }
 .workout-report .metric small { font-size: .56em; }
 .workout-report .detail-metrics .metric strong { font-size: clamp(20px, 5.8vw, 26px); }
 .workout-report .split-track { min-height: 31px; }
-.workout-scroll { background: linear-gradient(to bottom, transparent var(--map-opening), var(--bg) calc(var(--map-opening) + 115px)); background-attachment: local; }
+
+
+.daily { background: linear-gradient(160deg, #203849, var(--panel) 67%); }
+.daily .step-ring { width: min(72%, 248px); }
+.step-ring > svg { transform: rotate(130deg); }
+.ring-track { stroke-dasharray: 78 100; }
+.goal-percent { color: var(--success); font-size: 12px; }
+.home-week { padding: 0 6px; border-top: 1px solid var(--line); }
+.home-action { display: flex; align-items: center; gap: 10px; padding: 11px 15px; margin-bottom: 16px; background: var(--accent-dim); border-radius: 12px; font-weight: 640; }
+.home-action svg:last-child { margin-left: auto; }
+.metric-tabs { display: flex; gap: 18px; margin-bottom: 14px; border-bottom: 1px solid var(--line); }
+.metric-tabs button { background: transparent; border: 0; color: var(--muted); padding: 8px 0; min-height: 44px; }
+.metric-tabs button[aria-pressed=true] { border-bottom: 2px solid var(--accent); color: var(--text); }
+.analysis .metrics strong { color: var(--accent); font-size: clamp(20px, 6vw, 29px); }
+.stat-plot { display: flex; gap: 8px; height: clamp(160px, 31vh, 300px); margin: 22px 0 4px; }
+.stat-scale { display: flex; flex-direction: column; justify-content: space-between; font-size: 10px; color: var(--quiet); text-align: right; }
+.stat-columns { flex: 1; display: flex; align-items: flex-end; gap: 2px; min-width: 0; background: repeating-linear-gradient(to top, var(--line) 0 1px, transparent 1px 50%); }
+.stat-columns i { flex: 1; max-width: 36px; margin-inline: auto; background: linear-gradient(to top, #347dc4, #68cce3); border-radius: 3px 3px 0 0; }
+.stat-axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); padding-left: 24px; }
+.period-summary { display: grid; grid-template-columns: repeat(2, 1fr); padding: 12px 4px; border-block: 1px solid var(--line-soft); }
+.feed-kind { padding: 0 14px 9px; font-size: 13px; font-weight: 650; }
+.feed-kind span { color: var(--muted); font-weight: 450; }
+.activity-card { --preview-height: clamp(160px, 48vw, 246px); }
+.activity-link { position: absolute; inset: 0; z-index: 1; }
+.feed-map { position: relative; }
+.preview-attribution { top: auto; bottom: 0; transform: none; }
+.activity-card .chevron svg { fill: none; stroke: currentColor; height: 16px; }
