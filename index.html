@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#121b26">
+  <meta name="theme-color" content="#171e24">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Маршрут">
@@ -27,10 +27,12 @@
       <noscript><p class="empty">Включите JavaScript, чтобы открыть журнал и карту.</p></noscript>
     </main>
     <nav class="tabs" aria-label="Разделы">
-      <a href="#today" data-tab="today" aria-current="page"><svg aria-hidden="true"><use href="icons.svg#shoe"/></svg>Сегодня</a>
-      <a href="#stats" data-tab="stats"><svg aria-hidden="true"><use href="icons.svg#chart"/></svg>Статистика</a>
-      <a href="#gps" data-tab="gps" id="gps-tab"><svg aria-hidden="true"><use href="icons.svg#gps"/></svg>GPS</a>
-      <a href="#journal" data-tab="journal"><svg aria-hidden="true"><use href="icons.svg#journal"/></svg>Журнал</a>
+      <a href="#today" data-tab="today" aria-current="page"><i aria-hidden="true" style="--slot:0"></i>Дом</a>
+      <a href="#stats" data-tab="stats"><i aria-hidden="true" style="--slot:1"></i>Статистика</a>
+      <a href="#league" data-tab="league"><i aria-hidden="true" style="--slot:2"></i>Лига</a>
+      <a href="#contests" data-tab="contests"><i aria-hidden="true" style="--slot:3"></i>Соревнования</a>
+      <a href="#journal" data-tab="journal"><i aria-hidden="true" style="--slot:4"></i>Лента</a>
+      <a href="#more" data-tab="more"><i aria-hidden="true" style="--slot:5"></i>Еще</a>
     </nav>
   </div>
   <div id="notice" role="status" hidden></div>

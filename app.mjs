@@ -7,7 +7,7 @@ const content = document.querySelector('#content');
 const header = document.querySelector('#top');
 const tabs = document.querySelector('.tabs');
 const notice = document.querySelector('#notice');
-const mainHeader = header.innerHTML;
+
 const storageKey = 'marshrut.journal.v1';
 const kindName = {walk: 'Ходьба', run: 'Бег'};
 const plural = new Intl.PluralRules('ru-RU');
@@ -19,9 +19,9 @@ const weekday = new Intl.DateTimeFormat('ru-RU', {weekday: 'short'});
 function load() {
   try {
     const state = JSON.parse(localStorage.getItem(storageKey));
-    return {activities: Array.isArray(state?.activities) ? state.activities : [], goal: Number(state?.goal) || 8000, profile: readProfile(state?.profile)};
+    return {activities: Array.isArray(state?.activities) ? state.activities : [], goal: Number(state?.goal) || 8000, extras: state?.extras || {}, profile: readProfile(state?.profile)};
   } catch {
-    return {activities: [], goal: 8000, profile: readProfile()};
+    return {activities: [], goal: 8000, extras: {}, profile: readProfile()};
   }
 }
 
@@ -36,8 +36,8 @@ function escapeText(value) {
 
 function profileLabel(subtitle = '') {
   const names = [journal.profile.firstName, journal.profile.lastName].filter(Boolean);
-  const initials = names.map(name => Array.from(name)[0]).join('').toLocaleUpperCase('ru');
-  return `<span class="profile-avatar" aria-hidden="true">${initials ? escapeText(initials) : icon('person')}</span><span class="profile-name"><strong>${escapeText(names.join(' ') || 'Добавить имя')}</strong>${subtitle ? `<time>${subtitle}</time>` : ''}</span>`;
+
+  return `<span class="profile-avatar" aria-hidden="true"></span><span class="profile-name"><strong>${escapeText(names.join(' ') || 'Добавить имя')}</strong>${subtitle ? `<time>${subtitle}</time>` : ''}</span>`;
 }
 
 let journal = load();
@@ -51,7 +51,9 @@ let timer;
 let toastTimer;
 let wakeLock;
 let gpsKind = 'walk';
-let journalFilter = 'all';
+let feedTab = 'Подписан';
+let contestTab = 'Соревнования';
+let contestSearch = '';
 let statsPeriod = '30';
 let statsField = 'steps';
 const periods = {'7':'7 дней', '30':'30 дней', half:'6 месяцев', year:'Год'};
@@ -132,11 +134,11 @@ function activityCard(activity, compact = false) {
   const author = [journal.profile.firstName, journal.profile.lastName].filter(Boolean).join(' ');
   return `<article class="activity-card ${compact ? 'compact' : ''}">
     <a class="activity-link" href="#activity/${activity.id}" aria-label="${kindName[activity.kind]}, ${dateText(activity.startedAt)}"></a>
-    <div class="activity-head"><span class="activity-icon">${icon(activity.kind)}</span><div><strong>${escapeText(author || 'Моя тренировка')}</strong><span>${dateText(activity.startedAt)}</span></div><span class="chevron">${icon('arrow')}</span></div>
-    <div class="feed-kind">${kindName[activity.kind]} <span>· ${activity.source === 'manual' ? 'Ручной маршрут' : 'GPS'}</span></div>
+    <div class="activity-head"><span class="profile-avatar"></span><div><strong>${escapeText(author || 'Моя тренировка')}</strong><span>${dateText(activity.startedAt)}</span></div><span class="chevron">${icon('arrow')}</span></div>
+    <div class="feed-kind">${icon('shoe')} ${activityTitle(activity)}</div>
     <div class="feed-map"><div class="map preview-map" data-map-preview="${activity.id}" aria-label="Карта маршрута">${routeThumbnail(activity.points)}</div><div class="preview-attribution">${mapAttribution}</div></div>
-    <div class="metrics card-metrics">${metric('Дистанция', number(activity.meters / 1000, 2), 'км')}${metric('Время', duration(activity.seconds))}${metric('Шаги ≈', number(activity.steps))}</div>
-  </article>`;
+    <div class="metrics card-metrics">${metric('Расстояние', number(activity.meters / 1000, 2), 'км')}${metric('Длительность', duration(activity.seconds).replace(/^00:/,''))}${metric('Шаги ≈', number(activity.steps))}</div>
+  <div class="feed-actions"><button data-like="${activity.id}" aria-label="Нравится" aria-pressed="${!!journal.extras.likes?.[activity.id]}">♥</button><a aria-label="Комментарии" href="#activity/${activity.id}/comments">▤ ${journal.extras.comments?.[activity.id]?.length || ''}</a></div></article>`;
 }
 
 function weekTrend(data) {
@@ -149,18 +151,41 @@ function weekTrend(data) {
     <div>${data.map(day => `<span>${weekday.format(day.date)}</span>`).join('')}</div></div>`;
 }
 
+function activityTitle(activity) {
+  const d = new Date(activity.startedAt), h = d.getHours();
+  return `${d.toLocaleDateString('ru', {weekday:'long'})} ${h < 6 ? 'Ночь' : h < 12 ? 'Утро' : h < 18 ? 'После обеда' : 'Вечер'} ${activity.kind === 'walk' ? 'Ходить' : 'Бег'}`;
+}
+
+function choiceBar(labels, current, action) {
+  return `<div class="choice-bar">${labels.map(label => `<button data-choice="${action}" data-value="${label}" aria-pressed="${current === label}">${label}</button>`).join('')}</div>`;
+}
+
+function row(title, href, detail = '') {
+  return `<a class="menu-row" href="#${href}">${title}<span>${detail} ›</span></a>`;
+}
+
 function todayScreen() {
   const totals = sumActivities(journal.activities.filter(a => todayKey(a.startedAt) === todayKey()));
   const progress = Math.round(totals.steps / journal.goal * 100);
-  const activity = journal.activities[0];
-  return `<div class="page-head"><h1>Сегодня</h1><span>${icon('calendar')}${dayFormat.format(new Date())}</span></div>
-  <section class="panel daily"><div class="metrics daily-metrics">${metric('Калории ≈', number(totals.calories), 'ккал')}${metric('В движении', duration(totals.seconds).replace(/^00:/, ''))}${metric('Дистанция', number(totals.meters / 1000, 2), 'км')}</div>
-  <div class="step-ring" aria-label="${progress}% дневной цели"><svg viewBox="0 0 220 220" aria-hidden="true"><circle class="ring-ticks" cx="110" cy="110" r="100"/><circle class="ring-track" cx="110" cy="110" r="88" pathLength="100"/>${progress ? `<circle class="ring-progress" cx="110" cy="110" r="88" pathLength="100" style="--progress:${Math.min(100, progress) * .78}"/>` : ''}</svg><div class="ring-text"><span>Шаги ≈</span><strong>${number(totals.steps)}</strong><span>из ${number(journal.goal)} шагов</span><b class="goal-percent">${progress}% цели</b></div></div>
-  <div class="home-week">${heading('Шаги за неделю', '<a class="text-link" href="#stats">Статистика →</a>')}${weekTrend(days(7))}</div></section>
-  <a class="home-action" href="#gps">${icon('gps')} Начать тренировку ${icon('arrow')}</a>
-  ${activity ? `<section class="activity-section">${heading('Последняя тренировка', '<a class="text-link" href="#journal">Журнал</a>')}${activityCard(activity, true)}</section>` : ''}`;
+  return `<section class="panel daily"><div class="metrics daily-metrics">${metric('Калории',number(totals.calories))}${metric('Активное время',Math.floor(totals.seconds/3600)+'h '+Math.floor(totals.seconds%3600/60)+'m')}${metric('Км',number(totals.meters/1000,1))}</div>
+    <div class="step-ring"><svg viewBox="0 0 220 220" aria-hidden="true"><circle class="ring-track" cx="110" cy="110" r="99" pathLength="100"/><circle class="ring-ticks" cx="110" cy="110" r="91" pathLength="100"/>${progress ? `<circle class="ring-progress" cx="110" cy="110" r="99" pathLength="100" style="--progress:${Math.min(100,progress)*.78}"/>` : ''}</svg>
+    <div class="ring-text"><span>Сегодня ▦</span><strong>${totals.steps}</strong><a href="#settings">Целевое количество шагов: ${journal.goal}</a><small>${progress}% Завершено</small></div></div>
+    <a class="home-week" href="#stats" aria-label="Статистика шагов за неделю">${weekTrend(days(7))}</a></section>
+    <section class="panel friends"><div class="friends-tabs">Друзья <a href="#groups">＋ Создать команду</a></div><a class="rank-line" href="#profile">1 <i class="profile-avatar"></i><strong>${escapeText(journal.profile.firstName || 'Я')}</strong><b>${number(totals.steps)}</b></a></section>
+    <section class="panel menu-list"><h2>Сегодняшние активности</h2>${row('Активность','journal')}${row('Тренировки','gps')}</section><h2 class="group-title">Добавить данные о состоянии здоровья</h2><section class="health-grid">${row('Вес','weight')}${row('Кровяное давление','pressure')}${row('Активность','journal')}${row('Тренировки','gps')}</section>
+    ${row('Рекомендуемые соревнования','contests')}<button class="floating-add" data-action="open-manual" aria-label="Задать маршрут">+</button>`;
 }
 
+function overviewScreen() {
+  const data = days(7);
+  const items = [['Активное время','seconds',60,'мин'],['Расстояние','meters',1000,'км'],['Шаги','steps',1,'']];
+  return items.map(([name,field,scale,unit]) => {
+    const values = data.map(day=>day[field]/scale), max = Math.max(1,...values);
+    return `<section class="panel overview-chart">${heading(name,`<small>Всего ${number(values.reduce((a,b)=>a+b,0),field==='meters'?1:0)} ${unit}</small>`)}
+      <div class="stat-columns">${values.map(v=>`<i style="height:${100*v/max}%" title="${number(v,1)} ${unit}"></i>`).join('')}</div>
+      <div class="stat-axis">${data.map(d=>`<span>${weekday.format(d.date)}</span>`).join('')}</div></section>`;
+  }).join('');
+}
 function statsScreen() {
   const now = new Date();
   const monthly = ['half','year'].includes(statsPeriod);
@@ -181,21 +206,52 @@ function statsScreen() {
   }
   const high = Math.max(1, ...buckets.map(b => b.value));
   const label = date => monthly ? date.toLocaleDateString('ru', {month:'short'}) : dayFormat.format(date);
-  return `<div class="page-head"><h1>Статистика</h1></div>
-  <div class="metric-tabs" aria-label="Показатель">${[['steps','Шаги'],['meters','Дистанция']].map(([key,title]) => `<button data-stats-field="${key}" aria-pressed="${key === statsField}">${title}</button>`).join('')}</div>
-  <div class="segments" aria-label="Период">${Object.entries(periods).map(([key,title]) => `<button data-period="${key}" aria-pressed="${statsPeriod === key}">${title}</button>`).join('')}</div>
-  <section class="panel analysis"><div class="metrics two">${metric('В среднем за день',display(totals[statsField]/count),units)}${metric('Всего',display(totals[statsField]),units)}</div>
+  return `  <div class="segments" aria-label="Период">${Object.entries(periods).map(([key,title]) => `<button data-period="${key}" aria-pressed="${statsPeriod === key}">${title}</button>`).join('')}</div>
+  <section class="panel analysis"><div class="metrics two">${metric('В среднем',display(totals[statsField]/count))}${metric('Всего',display(totals[statsField]))}</div>
     <div class="stat-plot"><div class="stat-scale"><span>${display(high)}</span><span>${display(high/2)}</span><span>0</span></div><div class="stat-columns" role="img" aria-label="${monthly ? 'По месяцам' : 'По дням'}, ${units}">${buckets.map(b => `<i style="height:${b.value/high*100}%" title="${label(b.date)} · ${display(b.value)} ${units}"></i>`).join('')}</div></div>
     <div class="stat-axis"><span>${label(buckets[0].date)}</span><span>${label(buckets[Math.floor(buckets.length/2)].date)}</span><span>${label(buckets.at(-1).date)}</span></div>
-  </section><div class="period-summary">${metric('В движении',duration(totals.seconds))}${metric('Калории ≈',number(totals.calories),'ккал')}</div>`;
+  </section><div class="stats-actions"><a href="#journal">Все данные</a><button data-action="print-stats">Отчет в формате PDF</button></div><div class="period-summary">${metric('В движении',duration(totals.seconds))}${metric('Калории ≈',number(totals.calories),'ккал')}</div>`;
 }
 
 function journalScreen() {
-  const filtered = journal.activities.filter(activity => journalFilter === 'all' || journalFilter === activity.kind);
-  const entries = filtered.length ? filtered.map(activity => activityCard(activity)).join('') : `<div class="empty panel">${icon('journal')}<strong>${journal.activities.length ? 'Нет тренировок этого типа' : 'История пока пуста'}</strong><a class="text-link" href="#gps">Начать тренировку</a></div>`;
-  return `<div class="page-head"><h1>Журнал</h1><span>${number(journal.activities.length)} ${({one:'тренировка',few:'тренировки',many:'тренировок'})[plural.select(journal.activities.length)]}</span></div>
-  <div class="segments" aria-label="Тип тренировки">${Object.entries({all:'Все', ...kindName}).map(([key, name]) => `<button type="button" data-filter="${key}" aria-pressed="${journalFilter === key}">${name}</button>`).join('')}</div>
-  <div class="journal-list">${entries}</div>`;
+  const activities = [...journal.activities];
+  if (feedTab === 'Популярные') activities.sort((a,b) => Number(!!journal.extras.likes?.[b.id]) - Number(!!journal.extras.likes?.[a.id]) || b.meters-a.meters);
+  const body = feedTab === 'Группы' ? groupsScreen() : activities.map(a => activityCard(a)).join('') || '<div class="empty panel">В ленте пока нет тренировок<a href="#gps">Начать тренировку</a></div>';
+  return choiceBar(['Подписан','Популярные','Группы'],feedTab,'feed')+`<div class="journal-list">${body}</div>`;
+}
+
+const challenges = [
+  ['distance','Соревнования по дистанции','Как далеко вы можете пройти за месяц?'],
+  ['steps','Соревнования по шагам','Пройдите 10 000 шагов в день'],
+];
+const categories = ['Глобальная конкуренция','Лига','Приключения','Медали','Поблизости','Группы','Значки и сертификаты','История'];
+
+function contestScreen() {
+  const items = challenges.filter(([,title]) => title.toLocaleLowerCase('ru').includes(contestSearch.toLocaleLowerCase('ru')));
+  const joined = journal.extras.joined || {};
+  const cards = items.map(([id,title,sub]) => `<article class="challenge"><b class="medal">${new Date().getMonth()+1}</b><div><h2>${title}</h2><p>${sub}</p><button data-join="${id}" aria-pressed="${!!joined[id]}">${joined[id] ? 'Вы участвуете' : 'Присоединиться'}</button></div></article>`).join('');
+  return choiceBar(['Соревнования','Группы','Задание','Поблизости'],contestTab,'contest')+
+    (contestTab === 'Соревнования' ? `<div class="category-grid">${categories.map((label,i)=>`<a href="#${i===1?'league':i===5?'groups':i===0||i===2?'challenge':'category/'+i}"><i style="--h:${[215,27,138,272,153,248,38,178][i]}">${['◎','ϟ','♟','✪','⌖','♟','▣','◴'][i]}</i>${label}</a>`).join('')}</div><a href="#challenge" class="quest"><img src="quest.png" alt="November Quest"></a><h2 class="group-title">РЕКОМЕНДУЕМЫЕ</h2>${cards || '<p class="empty">Соревнований не найдено</p>'}` :
+     contestTab === 'Группы' ? groupsScreen() : contestTab === 'Задание' ? joined.steps || joined.distance ? challenges.filter(([id])=>joined[id]).map(([,name])=>row(name,'challenge')).join('') : row('Выбрать соревнование','challenge') : `<p class="empty">${contestTab === 'Группы' ? 'Групп пока нет' : 'Поблизости пока нет соревнований'}</p>`);
+}
+
+function groupsScreen() {
+  const groups = journal.extras.groups || [];
+  return `<section class="panel menu-list"><h2>Группы</h2>${groups.map(name=>`<p>${escapeText(name)}</p>`).join('') || '<p>Групп пока нет</p>'}
+    <form class="settings" id="team-form"><label>Название команды<input name="name" maxlength="60" required></label><button class="secondary">Создать команду</button></form></section>`;
+}
+function leagueScreen() {
+  return '<section class="league-state"><img src="league.png" alt=""><h1>Эта лига закрыта</h1><p>Новые лиги открываются каждый понедельник утром.</p></section>';
+}
+
+function moreScreen() {
+  return `<section class="panel menu-list">${row('Профиль','profile')}${row('Настройки','settings')}${row('Тренировки GPS','gps')}${row('Задать маршрут','manual')}${row('Мои тренировки','journal')}${row('Вес','weight')}${row('Кровяное давление','pressure')}</section>`;
+}
+
+function healthScreen(key) {
+  const weight = key === 'weight';
+  const values = journal.extras[key] || [];
+  return `<form class="panel settings" id="health-form"><label>${weight ? 'Вес, кг' : 'Верхнее давление, мм рт. ст.'}<input name="first" type="number" step="${weight ? '0.1' : '1'}" min="1" required></label>${weight?'':'<label>Нижнее давление, мм рт. ст.<input name="second" type="number" min="1" required></label>'}<button class="primary">Добавить запись</button></form><section class="panel menu-list"><h2>История</h2>${values.map(v=>`<p>${escapeText(v.date)}　${Number(v.first)}${weight?' кг':' / '+Number(v.second)}</p>`).join('') || '<p>Записей пока нет</p>'}</section>`;
 }
 
 function workoutChart(title, summary, points, meters, id, source = '') {
@@ -276,13 +332,15 @@ function activityScreen(activity) {
   <button class="fit-workout icon-button" data-action="fit-workout" aria-label="Показать весь маршрут">${icon('locate')}</button><div class="workout-map-tools"><a class="workout-profile" href="#profile">${profileLabel(dateFormat.format(started))}</a>
     <button class="report-toggle" type="button" data-action="toggle-workout" aria-expanded="true" aria-controls="workout-scroll">Карта</button></div>
   <div class="workout-scroll" id="workout-scroll" tabindex="0" role="region" aria-label="Показатели тренировки"><div class="map-window"><span>${mapAttribution}</span></div><div class="workout-sheet">
-  <section class="detail-summary"><div class="activity-meta"><span>${icon(activity.kind)}${kindName[activity.kind]}</span><span>${activity.source === 'manual' ? 'Ручной маршрут' : 'Запись GPS'}</span></div>
-    <div class="distance-row"><div class="main-distance">${number(activity.meters / 1000, 2)} <small>км</small></div><time>Старт ${timeFormat.format(started)}</time></div>
+  <section class="detail-summary"><div class="activity-meta"><span>${icon('shoe')}${activityTitle(activity)}</span></div>
+    <div class="distance-row"><div class="main-distance">${number(activity.meters / 1000, 2)} <small>км</small></div><time>${dateText(started)}</time></div>
     ${activity.samples.length > 2 ? '<div class="speed-key"><span>Медленнее</span><i aria-hidden="true"></i><span>Быстрее</span></div>' : ''}
-    <div class="metrics detail-metrics">${metric('Средний темп', reportPace(activity.averagePace), '/км')}${metric('Длительность', duration(activity.seconds).replace(/^00:/, ''))}${metric('Калории ≈', number(activity.calories), 'ккал')}${metric('Шаги ≈', number(activity.steps))}${metric('Набор высоты ≈', '<span id="workout-climb">—</span>')}${metric('Скорость', number(activity.meters / activity.seconds * 3.6, 1), 'км/ч')}</div>
+    <div class="metrics detail-metrics">${metric('Сред. темп', reportPace(activity.averagePace), '/км')}${metric('Длительность', duration(activity.seconds).replace(/^00:/, ''))}${metric('Калории ≈', number(activity.calories), 'ккал')}${metric('Шаги ≈', number(activity.steps))}${metric('Восхождение', '<span id="workout-climb">—</span>')}${metric('Ср. скорость', number(activity.meters / activity.seconds * 3.6, 1), 'км/ч')}</div>
   </section>
-  <section class="splits">${heading('Отрезки')}<div class="split-list"><div class="split split-head"><span>Км</span><span>Темп / км</span><span>Перепад ≈</span></div>${activity.splits.map((split, index) => `<div class="split"><span>${split.meters >= 999.9 ? index + 1 : number(index + split.meters / 1000, 2)}</span><div class="split-track${splitPaces[index] === fastest ? ' fastest' : ''}"><i style="--bar:${Math.max(12, fastest / splitPaces[index] * 100)}%"></i><strong>${reportPace(splitPaces[index])}</strong></div><span class="split-elevation">—</span></div>`).join('')}</div></section>
-  ${cadenceChart(activity)}<div id="workout-elevation"><p class="helper terrain-loading">Загружаем профиль высоты…</p></div><button type="button" class="route-export secondary" data-action="share-route">${icon('share')}Поделиться маршрутом <small>GPX</small></button></div></div></div>`;
+  <section class="splits">${heading('Отрезки')}<div class="split-list"><div class="split split-head"><span>Км</span><span>Pace</span><span>Высота</span></div>${activity.splits.map((split, index) => `<div class="split"><span>${split.meters >= 999.9 ? index + 1 : number(index + split.meters / 1000, 2)}</span><div class="split-track${splitPaces[index] === fastest ? ' fastest' : ''}"><i style="--bar:${Math.max(12, fastest / splitPaces[index] * 100)}%"></i><strong>${reportPace(splitPaces[index])}</strong></div><span class="split-elevation">—</span></div>`).join('')}</div></section>
+  ${cadenceChart(activity)}<div id="workout-elevation"><p class="helper terrain-loading">Загружаем профиль высоты…</p></div><button type="button" class="route-export secondary" data-action="share-route">${icon('share')}Отправить маршрут <small>Отправить ›</small></button>
+  <section class="comment-list"><div class="comment-heading"><h2>Комментарии</h2><small>${activity.source === 'manual' ? 'Ручной маршрут' : 'Запись GPS'}</small></div>${(journal.extras.comments?.[activity.id] || []).map(text=>`<p>${escapeText(text)}</p>`).join('')}</section></div></div>
+  <form class="comment-form" id="comment-form"><input name="text" maxlength="400" aria-label="Комментарий" required><button>Отправить</button></form></div>`;
 }
 
 async function shareRoute(activity) {
@@ -357,12 +415,16 @@ function render(keepPosition = false) {
   elevationRequest?.abort();
   map?.remove();
   map = null;
-  header.innerHTML = mainHeader;
+  content.dataset.screen = screen;
+  const titles = {groups:'Группы',league:'Лига',journal:'Лента',more:'Еще',weight:'Вес',pressure:'Кровяное давление',challenge:'Соревнования',category:categories[Number(id)] || 'Соревнования'};
+  const homeTabs = `<a href="#today" class="${screen==='today'?'chosen':''}">Дом</a><a href="#gps" id="gps-tab" class="${screen==='gps'?'chosen':''}">GPS</a>`;
+  const statTabs = `<a href="#overview" class="${screen==='overview'?'chosen':''}">Статистика</a><button data-stats-field="steps" class="${screen==='stats' && statsField==='steps'?'chosen':''}">Шаги</button><a href="#weight" class="${screen==='weight'?'chosen':''}">Вес</a><a href="#pressure" class="${screen==='pressure'?'chosen':''}">Кровяное давление</a><button data-stats-field="meters" class="${screen==='stats' && statsField==='meters'?'chosen':''}">Дистанция</button>`;
+  header.innerHTML = `<a class="profile-avatar" href="#profile" aria-label="Профиль"></a><div class="top-switch">${['today','gps'].includes(screen)?homeTabs:['stats','overview','weight','pressure'].includes(screen)?statTabs:screen==='contests'?'<form id="contest-search"><input type="search" name="query" placeholder="Введите ключевое слово или событие" aria-label="Поиск соревнований" value="'+escapeText(contestSearch)+'"></form>':titles[screen] || ''}</div><a class="icon-button" href="#more" aria-label="Еще">${icon('more')}</a>`;
   header.classList.remove('subpage');
   content.classList.remove('workout-page');
   tabs.hidden = screen === 'activity' || screen === 'manual';
   for (const tab of tabs.querySelectorAll('a')) {
-    if (tab.dataset.tab === screen) tab.setAttribute('aria-current', 'page');
+    if (tab.dataset.tab === ({gps:'today',overview:'stats',weight:'stats',pressure:'stats',category:'contests',challenge:'contests',profile:'more',settings:'more'}[screen] || screen)) tab.setAttribute('aria-current', 'page');
     else tab.removeAttribute('aria-current');
   }
   if (screen === 'manual') {
@@ -376,7 +438,7 @@ function render(keepPosition = false) {
     refreshDraft();
   } else if (screen === 'activity') {
     const activity = journal.activities.find(a => a.id === id);
-    header.innerHTML = back(activity ? kindName[activity.kind] : 'Тренировка', 'journal', activity ? control('share', 'Поделиться маршрутом', 'share-route') + control('more', 'Удалить тренировку', 'activity-menu') : '');
+    header.innerHTML = back(activity ? (activity.kind === 'walk' ? 'Ходить' : 'Бег') : 'Тренировка', 'journal', activity ? control('share', 'Поделиться маршрутом', 'share-route') + control('more', 'Удалить тренировку', 'activity-menu') : '');
     header.classList.add('subpage');
     content.classList.toggle('workout-page', Boolean(activity));
     content.innerHTML = activity ? activityScreen(activity) : '<div class="empty panel"><strong>Тренировка не найдена</strong><a href="#journal">Открыть журнал</a></div>';
@@ -384,6 +446,7 @@ function render(keepPosition = false) {
       const scroller = document.querySelector('#workout-scroll');
       map = openMap(document.querySelector('#map'), {points: activity.points, samples: activity.samples, averagePace: activity.averagePace,
         workoutVisibleHeight: () => scroller.hidden ? null : scroller.offsetTop + scroller.querySelector('.map-window').offsetHeight});
+      if (view.endsWith('/comments')) requestAnimationFrame(()=>document.querySelector('.comment-list')?.scrollIntoView({block:'end'}));
       void showElevation(activity, document.querySelector('#workout-elevation'));
     }
   } else if (screen === 'gps') {
@@ -392,15 +455,17 @@ function render(keepPosition = false) {
     map = openMap(document.querySelector('#map'), {center: points.at(-1) || defaultCenter, zoom: points.length ? 16 : 14});
     map?.draw(points);
   } else {
-    const page = {today: todayScreen, journal: journalScreen, stats: statsScreen, settings: settingsScreen, profile: profileScreen};
+    const page = {overview:overviewScreen, groups:groupsScreen, league:leagueScreen, contests:contestScreen, more:moreScreen, weight:()=>healthScreen('weight'),pressure:()=>healthScreen('pressure'),
+      challenge:() => challenges.map(([id,title,sub])=>`<section class="panel settings"><h2>${title}</h2><p>${sub}</p><button class="secondary" data-join="${id}">${journal.extras.joined?.[id]?'Вы участвуете':'Присоединиться'}</button></section>`).join(''),
+      category:() => row('Соревнования','contests') + (Number(id)===7 ? challenges.filter(([key])=>journal.extras.joined?.[key]).map(([,name])=>row(name,'challenge')).join('') : '<p class="empty">Записей пока нет</p>'), today: todayScreen, journal: journalScreen, stats: statsScreen, settings: settingsScreen, profile: profileScreen};
     content.innerHTML = (page[screen] || todayScreen)();
     if (screen === 'journal' || screen === 'today') stopPreviews = observePreviews(content, journal.activities);
     if (screen === 'settings') {
-      header.innerHTML = back('Маршрут', 'today');
+      header.innerHTML = back('Настройки', 'more');
       header.classList.add('subpage');
     }
     if (screen === 'profile') {
-      if (lastView !== 'profile') profileBack = /^(activity\/[a-z0-9-]+|today|journal|stats|settings|gps)$/.test(lastView || '') ? lastView : 'today';
+      if (lastView !== 'profile') profileBack = /^(activity\/[a-z0-9-]+|today|journal|stats|settings|more|gps)$/.test(lastView || '') ? lastView : 'today';
       header.innerHTML = back('Маршрут', profileBack);
       header.classList.add('subpage');
       const fields = document.querySelector('#profile-form').elements;
@@ -657,7 +722,7 @@ function openDraft() {
   location.hash = 'manual';
 }
 
-const gpsTab = document.querySelector('#gps-tab');
+const gpsTab = header;
 let hold;
 let pointerStart;
 let suppressTapUntil = 0;
@@ -668,7 +733,7 @@ function holdDraft() {
   openDraft();
 }
 gpsTab.addEventListener('pointerdown', event => {
-  if (!event.isPrimary || event.button !== 0) return;
+  if (!event.target.closest('#gps-tab') || !event.isPrimary || event.button !== 0) return;
   pointerStart = [event.clientX, event.clientY];
   hold = setTimeout(holdDraft, 650);
 });
@@ -677,18 +742,32 @@ gpsTab.addEventListener('pointermove', event => {
 });
 for (const event of ['pointerup', 'pointercancel', 'pointerleave']) gpsTab.addEventListener(event, stopHold);
 gpsTab.addEventListener('click', event => { if (suppressTapUntil > Date.now()) event.preventDefault(); });
-gpsTab.addEventListener('contextmenu', event => { event.preventDefault(); stopHold(); holdDraft(); });
+gpsTab.addEventListener('contextmenu', event => { if (event.target.closest('#gps-tab')) { event.preventDefault(); stopHold(); holdDraft(); } });
 gpsTab.addEventListener('keydown', event => {
-  if (event.shiftKey && event.key === 'Enter') { event.preventDefault(); openDraft(); }
+  if (event.target.closest('#gps-tab') && event.shiftKey && event.key === 'Enter') { event.preventDefault(); openDraft(); }
 });
 
 document.addEventListener('click', event => {
   const button = event.target.closest('button');
   if (!button) return;
-  if (button.dataset.filter) { journalFilter = button.dataset.filter; render(true); return; }
-  if (button.dataset.statsField) { statsField = button.dataset.statsField; render(true); return; }
+  if (button.dataset.choice) {
+    if (button.dataset.choice === 'feed') feedTab = button.dataset.value;
+    else contestTab = button.dataset.value;
+    render(true); return;
+  }
+  if (button.dataset.like || button.dataset.join) {
+    const key = button.dataset.like ? 'likes' : 'joined', id = button.dataset.like || button.dataset.join;
+    const values = {...journal.extras[key], [id]:!journal.extras[key]?.[id]};
+    if (commit({...journal, extras:{...journal.extras,[key]:values}})) {
+      if (key === 'likes') button.setAttribute('aria-pressed',String(values[id]));
+      else render(true);
+    }
+    return;
+  }
+  if (button.dataset.statsField) { statsField = button.dataset.statsField; if (currentScreen() === 'stats') render(true); else location.hash = 'stats'; return; }
   if (button.dataset.period) { statsPeriod = button.dataset.period; render(true); return; }
   switch (button.dataset.action) {
+    case 'print-stats': window.print(); break;
     case 'fit-workout': map?.fit(); break;
     case 'open-manual': openDraft(); break;
     case 'route-mode':
@@ -703,7 +782,8 @@ document.addEventListener('click', event => {
       if (button.dataset.action === 'share-route') void shareRoute(activity);
       else {
         button.disabled = true;
-        void showElevation(activity, document.querySelector('#workout-elevation'));
+        if (view.endsWith('/comments')) requestAnimationFrame(()=>document.querySelector('.comment-list')?.scrollIntoView({block:'end'}));
+      void showElevation(activity, document.querySelector('#workout-elevation'));
       }
       break;
     }
@@ -769,6 +849,28 @@ document.addEventListener('input', event => {
 document.addEventListener('submit', event => {
   const form = event.target;
   event.preventDefault();
+  if (form.id === 'team-form') {
+    const name=form.elements.name.value.trim();
+    if (name && commit({...journal,extras:{...journal.extras,groups:[...new Set([...(journal.extras.groups || []),name])]}})) render(true);
+    return;
+  }
+  if (form.id === 'contest-search') {
+    contestSearch = form.elements.query.value.trim(); contestTab = 'Соревнования'; render(true); return;
+  }
+  if (form.id === 'comment-form') {
+    const text = form.elements.text.value.trim(), id = currentScreen().split('/')[1];
+    if (!text) return;
+    const comments = {...journal.extras.comments,[id]:[...(journal.extras.comments?.[id] || []),text]};
+    if (commit({...journal,extras:{...journal.extras,comments}})) {
+      const item = document.createElement('p'); item.textContent=text; document.querySelector('.comment-list').append(item); form.reset(); item.scrollIntoView({block:'nearest'});
+    }
+    return;
+  }
+  if (form.id === 'health-form') {
+    const key=currentScreen(), entry={date:dateText(new Date()),first:Number(form.elements.first.value),second:Number(form.elements.second?.value || 0)};
+    if (commit({...journal,extras:{...journal.extras,[key]:[entry,...(journal.extras[key] || [])]}})) render(true);
+    return;
+  }
   if (form.id === 'manual-form') {
     if (!draft.route) return;
     const values = new FormData(form);
